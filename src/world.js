@@ -281,7 +281,8 @@ export class World {
 
     // Listado: paginación larga y un buscador que se comporta como una inyección SQL coherente.
     let filter = null;
-    for (const v of query.values()) {
+    for (const raw of query.values()) {
+      const v = raw.slice(0, 1000); // las expresiones de abajo son cuadráticas
       if ((v.match(/'/g) || []).length % 2 && !/--|#|\/\*/.test(v) && !/'[^']*'\s*(=|<>|!=)\s*'[^']*$/.test(v)) return this.sqlError(v);
       const str = /'([^']*)'\s*(=|<>|!=)\s*'([^']*)/.exec(v), num = /(\d+)\s*(=|<>|!=|<|>)\s*(\d+)/.exec(v.replace(/'/g, ''));
       const m = str || num;

@@ -6,6 +6,8 @@ English · [Español](README.es.md)
 
 No dependencies, no LLM inside. Node 22.13 or newer. Apache 2.0.
 
+> **Young project.** If you run 0.3.0 or older, update: it has [serious flaws](CHANGELOG.md). Start with the traps-only mode, which keeps your site out of harm's way.
+
 **[Full manual](docs/MANUAL.md)**: installation, every setting, the panel, maintenance and common problems.
 
 ## Try it
@@ -27,23 +29,32 @@ Your site is now also on `http://localhost:8080`. Open `/.env` there to see what
 
 ## Deploy
 
-You need no spare server, no spare domain and no DNS change. The agent runs where your site already is:
+You need no spare server, no spare domain and no DNS change. There are two ways to run it:
 
 ```
-visitor  ->  nginx / Caddy  ->  honeyAI  ->  your site
-                                   └─ attacker: the maze is computed right here
+Traps only (recommended)                       Full proxy
+visitor -> nginx / Caddy -> your site          visitor -> nginx / Caddy -> honeyAI -> your site
+                └─ trap paths -> honeyAI                                      └─ attacker: the maze
 ```
 
-| Way | For | How |
+| | Traps only | Full proxy |
 |---|---|---|
-| systemd | A Linux server | `sudo bash deploy/install.sh http://127.0.0.1:3000` |
-| Docker | Any server | `docker compose -f deploy/agent.compose.yml up -d --build` |
-| Cloudflare Worker | Sites on Cloudflare | Like a WAF, the server stays untouched. Needs the panel below |
-| Middleware | Node apps | `app.use(honey)`, with a key from the panel below |
+| If honeyAI stops | **Your site does not notice** | Your site goes down too |
+| Delay for visitors | None | 1 to 2 ms on a desktop PC |
+| Catches whoever asks for a trap path | Yes | Yes |
+| Scores the rest of the traffic, diverts attacks on real pages | No | Yes |
 
-The installer starts a service on `127.0.0.1:8080` and prints the one line to change in nginx or Caddy. Until you change it, your site is served as before.
+On a Linux server, with Node installed:
 
-Your site must not be reachable from the internet by another way, or attackers walk around honeyAI.
+```bash
+sudo bash deploy/install.sh --traps
+```
+
+It starts a service on `127.0.0.1:8080`, writes the configuration for nginx and Caddy, and prints the one line to add. For the full proxy, give it your site instead: `sudo bash deploy/install.sh http://127.0.0.1:3000`.
+
+There are also a [Docker](docs/MANUAL.md#install-with-docker) setup, a [Cloudflare Worker](docs/MANUAL.md#cloudflare) and a [Node middleware](docs/MANUAL.md#node-app).
+
+With the full proxy, your site must not be reachable from the internet by another way, or attackers walk around honeyAI.
 
 **Many sites, one panel.** `cloud/` is a small self-hosted control plane: accounts, sites, attackers, settings that apply within seconds. Try it with `npm run demo:saas`. The [Spanish README](README.es.md#saas) has the details.
 
@@ -51,13 +62,13 @@ Your site must not be reachable from the internet by another way, or attackers w
 
 - **Nothing extra on the wire.** Decoys are computed locally. With a cloud panel, a summary goes out every 10 seconds.
 - **Each attacker is paced.** A burst of 40 decoys, then 20 per second; beyond that it waits and then gets a 429. There is an hourly cap on decoy traffic too.
-- **Little delay for visitors.** `npm run bench` on a desktop PC: median 0.7 ms direct, 2.0 ms through honeyAI, 2.3 ms while five attackers hammer it. Measure it on your own server.
-- **Fails open.** If honeyAI's engine throws, the request goes to your site. If the cloud is down, protection continues.
+- **Little delay for visitors**, and only with the full proxy. `npm run bench` on a desktop PC: median 0.7 ms direct, 2.3 ms through honeyAI, 2.9 ms while five attackers hammer it. Measure it on your own server.
+- **Fails open, within limits.** If honeyAI's engine throws, the request goes to your site. If the cloud is down, protection continues. If the whole process dies, the full proxy takes your site down with it; traps only does not.
 
 ## How it works
 
 1. **Bait on the usual paths**: `/.env`, `/.git/config`, `/backup.sql`, `/.mcp.json`, `robots.txt`, a hidden link.
-2. **Scoring.** Tools, payloads, probes, bursts of 404. No weak sign flags anybody alone. In the default `safe` mode, even a flagged visitor keeps seeing your real site.
+2. **Scoring.** Tools, payloads, probes, bursts of 404. Repeating the same weak sign adds nothing, and points fade with time. In the default `safe` mode, even a flagged visitor keeps seeing your real site, except on a URL that carries a SQL injection or a file-reading attempt. What anybody saves (POST, PUT) always reaches your site.
 3. **Signed canaries.** Every fake credential carries who received it. Used from another address, it links the two.
 4. **The maze.** Services, OpenAPI specs, records, logs, a consistent fake SQL injection. Each tier takes five chained records to pass, up to 255 tiers.
 5. **Offline puzzles.** An old LDAP export with weak passwords, and a vault of files locked with a PIN. They need a script and the attacker's own CPU. None of them invites thousands of requests to your server.
@@ -84,6 +95,7 @@ It does not replace fixing vulnerabilities. Somebody who has read this code can 
 ## Before production
 
 - Set `TRUST_PROXY` to the number of proxies in front. At 0 behind a proxy, all visitors look like one.
+- Run it in front of a copy of your site first.
 - Put your scanners, monitoring and hired testers in `allowlist`. If you run a bug bounty, say in the rules that decoys are in use.
 - `data/` holds IP addresses, which are personal data in the EU, and the seed, which identifies your decoys. Keep both private.
 

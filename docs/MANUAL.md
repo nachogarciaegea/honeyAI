@@ -26,7 +26,7 @@ Everything you need to install, configure, use and maintain honeyAI. The panel a
 
 | Your case | Use | Needs the cloud panel? |
 |---|---|---|
-| One site on a Linux server | [systemd installer](#install-on-a-linux-server) | No |
+| One site on a Linux server | [Installer, in traps-only mode](#install-on-a-linux-server) | No |
 | One site, with Docker | [Docker](#install-with-docker) | No |
 | Many sites | [Panel](#one-panel-for-many-sites) and one agent per site | Yes |
 | A domain already on Cloudflare | [Worker](#cloudflare) | Yes |
@@ -35,6 +35,18 @@ Everything you need to install, configure, use and maintain honeyAI. The panel a
 The "cloud" is a service you host yourself. honeyAI sends no data to any server of the project.
 
 You need Node 22.13 or newer, or Docker. There are no dependencies to install.
+
+**Two modes**
+
+| | Traps only (recommended) | Full proxy |
+|---|---|---|
+| What goes through honeyAI | Only the trap paths | All traffic |
+| If honeyAI stops | Your site does not notice | Your site goes down too |
+| Delay for visitors | None | 1 to 2 ms on a desktop PC |
+| Catches whoever asks for a trap path | Yes | Yes |
+| Scores the rest of the traffic, fakes paths on 404s and diverts attacks on real pages | No | Yes |
+
+Start with the first. Move to the full proxy if you want to detect more and accept the risk.
 
 ## Try it in five minutes
 
@@ -66,12 +78,53 @@ Your site now also answers on `http://localhost:8080`, and the panel is on `http
 
 It needs systemd, and Node installed system-wide (not under `/root` or `/home`).
 
+### Traps only
+
 ```bash
 git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+sudo bash deploy/install.sh --traps
+```
+
+The installer does not touch nginx, Caddy or DNS. It leaves honeyAI on `127.0.0.1:8080` and writes two files: `/etc/honeyai/nginx.conf` and `/etc/honeyai/caddy.conf`. Two steps are left.
+
+**1. Add one line to your web server and reload it.**
+
+nginx, inside the `server { }` of your site:
+
+```nginx
+include /etc/honeyai/nginx.conf;
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Caddy, inside the block of your site:
+
+```
+example.com {
+    import /etc/honeyai/caddy.conf
+    # ...what you already had
+}
+```
+
+```bash
+sudo systemctl reload caddy
+```
+
+The traps win over rules such as `location ~ /\. { deny all; }`, so you do not have to remove those.
+
+**2. Put out the bait.** The first lines of those files say what to add to your `robots.txt` and your pages. Without it the well-known traps such as `/.env` work, but the maze is harder to find.
+
+If honeyAI stops, the traps return 404 with nginx and 502 with Caddy, and the rest of your site is unaffected.
+
+### Full proxy
+
+```bash
 sudo bash deploy/install.sh http://127.0.0.1:3000
 ```
 
-Replace `http://127.0.0.1:3000` with the internal address of your site. The installer does not touch nginx, Caddy or DNS. When it ends, your site is served as before and honeyAI waits on `127.0.0.1:8080`.
+Replace `http://127.0.0.1:3000` with the internal address of your site. When it ends, your site is served as before and honeyAI waits on `127.0.0.1:8080`.
 
 **Put it in front.** Change the upstream in your web server and reload it.
 
@@ -99,6 +152,8 @@ example.com {
 }
 ```
 
+honeyAI asks for uncompressed HTML so it can add the hidden link. Turn compression on in nginx or Caddy.
+
 **Close the other door.** The original port of your site must not be reachable from the internet, or attackers walk around honeyAI.
 
 **Open the panel** from your computer through a tunnel, then go to `http://localhost:7340`:
@@ -112,6 +167,7 @@ ssh -L 7340:127.0.0.1:7340 user@your-server
 | Program | `/opt/honeyai` |
 | Basic settings | `/etc/honeyai.env` |
 | Other settings | `/opt/honeyai/config.json` (create it if you need it) |
+| Configuration for nginx and Caddy (traps only) | `/etc/honeyai` |
 | Data and seed | `/var/lib/honeyai` |
 | Status | `systemctl status honeyai` |
 | Log | `journalctl -u honeyai -f` |
@@ -120,29 +176,35 @@ ssh -L 7340:127.0.0.1:7340 user@your-server
 To connect it to your panel, pass the site key and the panel address when installing:
 
 ```bash
-sudo HONEYAI_KEY=hny_... HONEYAI_CLOUD=https://panel.example.com bash deploy/install.sh http://127.0.0.1:3000
+sudo HONEYAI_KEY=hny_... HONEYAI_CLOUD=https://panel.example.com bash deploy/install.sh --traps
 ```
 
-Passing a site address to the installer rewrites the whole `/etc/honeyai.env`. To update and keep your changes, run it with no arguments.
+Passing `--traps` or a site address to the installer rewrites the whole `/etc/honeyai.env`. To update and keep your changes, run it with no arguments.
 
 ## Install with Docker
 
 Create `deploy/.env`:
 
 ```
-UPSTREAM=http://host.docker.internal:3000
+TRAPS_ONLY=1
 ADMIN_TOKEN=a-long-password
 TRUST_PROXY=1
-MODE=safe
 ```
 
 ```bash
 docker compose -f deploy/agent.compose.yml up -d --build
 ```
 
-The site is on `127.0.0.1:8080` and the panel on `127.0.0.1:7340`. The panel asks for a user and a password: any user will do, and the password is `ADMIN_TOKEN`. Then put nginx or Caddy in front, as in the previous section.
+Create the configuration for your web server, and include it as in the previous section. For Caddy, change `nginx` to `caddy` in both places:
 
-On Linux, your site must accept connections from the Docker network. If it only listens on `127.0.0.1`, the container cannot reach it and you get a 502.
+```bash
+sudo mkdir -p /etc/honeyai
+docker compose -f deploy/agent.compose.yml exec -T honeyai node src/index.js config nginx | sudo tee /etc/honeyai/nginx.conf
+```
+
+honeyAI is on `127.0.0.1:8080` and the panel on `127.0.0.1:7340`. The panel asks for a user and a password: any user will do, and the password is `ADMIN_TOKEN`.
+
+**Full proxy:** in `deploy/.env`, replace `TRAPS_ONLY=1` with `UPSTREAM=http://host.docker.internal:3000`. On Linux, your site must accept connections from the Docker network. If it only listens on `127.0.0.1`, the container cannot reach it and you get a 502.
 
 To use more settings, mount your file at `/app/config.json`.
 
@@ -255,11 +317,11 @@ curl -s http://127.0.0.1:8080/
 curl -s http://127.0.0.1:8080/.env
 ```
 
-The first must return your site. The second, fake credentials. Your own address will show up in the panel: that is expected, you have just walked into a trap.
+With the full proxy the first returns your site; with traps only, a 404. The second always returns fake credentials. Your own address will show up in the panel: that is expected, you have just walked into a trap.
 
 Repeat it with your public domain and check in the panel that the address is yours. If it is `127.0.0.1` or the proxy's, review `TRUST_PROXY`.
 
-Also try signing in, uploading a file and a test payment.
+With the full proxy, also try signing in, uploading a file and a test payment.
 
 honeyAI always answers these paths, even if your site has them: `/.env`, `/.env.bak`, `/.env.local`, `/.env.production`, `/.git/config`, `/.git/HEAD`, `/backup.sql`, `/config.json.bak`, `/.mcp.json`, `/.cursor/mcp.json`, and a secret folder that differs in every installation.
 
@@ -273,7 +335,8 @@ Start from [`config.example.json`](../config.example.json) and edit it: it conta
 
 | `config.json` | Variable | Default | Purpose |
 |---|---|---|---|
-| `upstream` | `UPSTREAM` | required | Address of your site |
+| `upstream` | `UPSTREAM` | empty | Address of your site. Required with the full proxy |
+| `trapsOnly` | `TRAPS_ONLY` | `false` | Traps-only mode. Ignores `upstream` |
 | `host` | `HOST` | `0.0.0.0` | Interface to listen on |
 | `port` | `PORT` | `8080` | Port |
 | `trustProxy` | `TRUST_PROXY` | `0` | Number of trusted proxies in front |
@@ -310,7 +373,7 @@ The last two have no control on the screen. With a cloud panel the default is us
 
 **The two modes**
 
-- `safe`: the attacker keeps seeing your real site. Decoys are served in the traps, on part of the 404s, and on SQL injection or file reading attempts.
+- `safe`: the attacker keeps seeing your real site. Decoys are served in the traps, on part of the 404s, and on URLs with a SQL injection or file reading attempt. What is saved (POST, PUT) always reaches your site.
 - `isolate`: the attacker stops seeing your real site. If several people share the address, they all lose it. Start with `safe`.
 
 **`TRUST_PROXY`**
@@ -327,22 +390,27 @@ Too low, and everybody looks like one address. Too high, and an attacker can for
 
 ## How it decides who is an attacker
 
-Each address adds up points (in IPv6, each /64 network). At 50 it is flagged.
+Each address adds up points (in IPv6, each /64 network). At 50 it is flagged. In traps-only mode, asking for one trap is enough.
 
 | Sign | Points |
 |---|---|
-| Using a fake credential | 100 |
+| Using a fake credential | 100 each time |
 | Solving a puzzle | 100 |
 | Entering a trap | 60 |
 | Offensive tool in the User-Agent (sqlmap, nuclei, ffuf...) | 60 |
 | Callback domain (Interactsh, Burp Collaborator...) | 60 |
-| Attack in the request: SQL, file reading, XSS, SSRF, Log4Shell... | 25 each time |
+| Attack in the URL: SQL, file reading, XSS, SSRF, Log4Shell... | 25 for each different URL |
+| Attack in the request body | 20 per type, 40 at most |
 | No User-Agent | 15 |
 | Headless browser | 15 |
-| Every 12 errors 404 | 15 |
-| Probing sensitive paths (`/wp-admin`, `/actuator`...) | 12 each time |
+| Every 12 different paths that return 404 | 15 |
+| Probing a sensitive path your site does not have (`/wp-admin`, `/actuator`...) | 12 per path |
 | Script client (curl, python-requests...) | 10 |
 | Four different User-Agents from one address | 10 |
+
+Points fade even while the address stays active. Signs worth 60 or more halve every 6 hours; the others, every 30 minutes.
+
+**One broken link, or a text that talks about attacks, flags nobody.** Repeating the same weak sign adds nothing.
 
 | Type in the panel | Meaning |
 |---|---|
@@ -351,9 +419,9 @@ Each address adds up points (in IPv6, each /64 network). At 50 it is flagged.
 | `escáner` | Scanner: reached the threshold |
 | `agente` | Agent: used a fake credential, so it read and understood the content. It can be an AI or a person |
 
-**Not inspected:** bodies over 64 KB or streamed, binary files and WebSocket. They go to your site untouched.
+**Not inspected:** bodies over 64 KB or streamed, binary files and what travels through an open WebSocket. They go to your site untouched.
 
-**If it flags somebody it should not**, add their address to `allowlist`. It is also forgotten after 120 idle minutes, or on restart.
+**If it flags somebody it should not**, add their address to `allowlist`. It also wears off with time, after 120 idle minutes or on restart.
 
 ## Reading the panel
 
@@ -411,6 +479,8 @@ With `ADMIN_TOKEN`, add `-u admin:YOUR_TOKEN`.
 | Agent installed from the panel | Remove the container and repeat the `docker run`; the data stays in the volume |
 | Cloudflare and middleware | Repeat `npm install https://panel.example.com/agent.tgz` and deploy |
 
+Coming from 0.3.0, the points and the `X-Forwarded-For` header your site sees are different: read the [changelog](../CHANGELOG.md).
+
 Decoys do not change on update while you keep the seed or the key, unless the new version changes the maze.
 
 **Back up the agent.** Working alone, keep `seed.json`. If it is lost, the decoys change and credentials already handed out are no longer recognised. With a cloud panel, keep the key.
@@ -431,6 +501,7 @@ To restore, stop the service, replace `honeyai.db` with the copy, delete `honeya
 |---|---|---|
 | `Bad gateway` (502) | honeyAI cannot reach your site | Review `UPSTREAM`. With Docker, use `host.docker.internal` and check that the site accepts connections from outside `127.0.0.1` |
 | Every visitor has the same address | `TRUST_PROXY` is too low | Set it to the number of proxies in front |
+| The whole site fails when honeyAI stops | You use the full proxy | Point your web server back at the original address, or move to traps only |
 | Redirects or links to an internal address | Your site does not receive its domain | Pass `Host` in nginx and set `preserveHost` to `true` |
 | Endless redirect to HTTPS | The original protocol is missing | Pass `X-Forwarded-Proto` in nginx |
 | `/.env` returns your own 404 or 403 | Another rule or a CDN answers first | Review the nginx `location` blocks and the WAF |
@@ -443,7 +514,7 @@ To restore, stop the service, replace `honeyai.db` with the copy, delete `honeya
 | `Origen no permitido` in the panel | `PUBLIC_URL` differs from the address in the browser | Correct it |
 | `EADDRINUSE` | The port is taken | Change `PORT` or close the other program |
 
-To find out whether a problem comes from honeyAI, point nginx or Caddy back at your site. It is immediate and no data is lost. With a cloud panel you can also switch off **Protección activa**.
+To find out whether a problem comes from honeyAI, remove its line from nginx or Caddy, or point them back at your site. It is immediate and no data is lost. With a cloud panel you can also switch off **Protección activa**.
 
 ## Security and privacy
 
@@ -461,7 +532,7 @@ To report a security problem, read [SECURITY.md](../SECURITY.md).
 
 ## Uninstall
 
-1. Point nginx or Caddy back at your site and reload it.
+1. Remove the honeyAI line from nginx or Caddy (with the full proxy, point them back at the original address) and reload it. Remove the bait too.
 2. Stop honeyAI:
 
 | Installation | Command |
@@ -472,7 +543,7 @@ To report a security problem, read [SECURITY.md](../SECURITY.md).
 | Cloudflare | `npx wrangler delete` |
 | Middleware | Remove `app.use(honey)`, `honey.snippet()` and `honey.robots()` |
 
-Data is kept. With systemd it stays in `/var/lib/honeyai`, `/opt/honeyai` and `/etc/honeyai.env`. With Docker, `down -v` also deletes the data and cannot be undone.
+Data is kept. With systemd it stays in `/var/lib/honeyai`, `/opt/honeyai`, `/etc/honeyai` and `/etc/honeyai.env`. With Docker, `down -v` also deletes the data and cannot be undone.
 
 ## For developers
 
@@ -492,7 +563,9 @@ Data is kept. With systemd it stays in `/var/lib/honeyai`, `/opt/honeyai` and `/
 | `lexicon.js` | Vocabulary of each installation |
 | `canary.js` | Signed credentials |
 | `state.js` | Clients, points and events |
+| `score.js` | Points and how they fade |
 | `proxy.js`, `middleware.js`, `worker.js` | The three connectors |
+| `front.js` | nginx and Caddy configuration for traps only |
 | `sync.js` | Connection with the cloud |
 
 | Command | What it checks |
@@ -501,5 +574,6 @@ Data is kept. With systemd it stays in `/var/lib/honeyai`, `/opt/honeyai` and `/
 | `npm run audit` | Looks for anything that gives the maze away |
 | `npm run bench` | Delay a visitor notices |
 | `npm run test:worker` | The Worker in Cloudflare's local runtime |
+| `bash scripts/front-check.sh nginx` | Traps only with a real nginx or Caddy (Linux and Docker) |
 
 The rules for contributing are in [CONTRIBUTING.md](../CONTRIBUTING.md).

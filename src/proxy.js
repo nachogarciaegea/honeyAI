@@ -1,20 +1,24 @@
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
-import tls from 'node:tls';
 import { Transform } from 'node:stream';
 import { Engine, MAX_INSPECT, BUSY } from './engine.js';
 import { fileLog } from './filelog.js';
 
-const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
+const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect'];
+// Un cliente puede nombrar cabeceras en Connection para que se quiten. Estas no: sin content-length, el cuerpo
+// llegaría a la web como si fueran peticiones nuevas.
+const KEEP = /^(content-length|host|cookie|authorization|x-forwarded-.*|x-real-ip|forwarded|cf-.*)$/;
 
 export function createHoney(cfg, extraSink = () => {}) {
   const log = fileLog(cfg.dataDir);
   const engine = new Engine(cfg, (e) => { log(e); extraSink(e); });
   const { canaries, world, state } = engine;
-  const up = cfg.upstreamUrl, secure = up.protocol === 'https:', lib = secure ? https : http;
-  const agent = new lib.Agent({ keepAlive: true, maxSockets: 512 });
-  const upHost = up.hostname.replace(/^\[|\]$/g, ''), upPort = Number(up.port) || (secure ? 443 : 80);
+  const up = cfg.upstreamUrl, secure = up?.protocol === 'https:', lib = secure ? https : http; // sin upstream = solo trampas
+  // Las conexiones ociosas se cierran antes de que lo haga la web (Node espera 5 s; nginx, 75).
+  const agent = new lib.Agent({ keepAlive: true, maxSockets: 512, timeout: 3000 });
+  const upHost = up?.hostname.replace(/^\[|\]$/g, '');
+  const target = up && { host: upHost, port: Number(up.port) || (secure ? 443 : 80), servername: net.isIP(upHost) ? undefined : upHost };
   let serverHeader = null; // se copia de la web real para que los señuelos no desentonen
 
   const clientIp = (req) => {
@@ -28,10 +32,10 @@ export function createHoney(cfg, extraSink = () => {}) {
   };
   const upstreamHeaders = (req, ip) => {
     const h = { ...req.headers };
-    const drop = String(h.connection || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+    const drop = String(h.connection || '').toLowerCase().split(',').map((s) => s.trim()).filter((k) => k && !KEEP.test(k));
     for (const k of [...HOP, ...drop]) delete h[k];
-    const peer = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-    h['x-forwarded-for'] = cfg.trustProxy && h['x-forwarded-for'] ? `${h['x-forwarded-for']}, ${peer}` : ip;
+    // Con un proxy delante, la cadena ya acaba en el visitante: se deja igual para que la web vea lo mismo que sin honeyAI.
+    if (!cfg.trustProxy || !h['x-forwarded-for']) h['x-forwarded-for'] = ip;
     if (!cfg.trustProxy || !h['x-forwarded-proto']) h['x-forwarded-proto'] = 'http';
     if (!cfg.trustProxy || !h['x-forwarded-host']) h['x-forwarded-host'] = req.headers.host || '';
     if (!cfg.preserveHost) h.host = up.host;
@@ -55,7 +59,9 @@ export function createHoney(cfg, extraSink = () => {}) {
     } finally { state.active--; }
   }
 
-  function forward(req, res, ip, c, allowed, body) {
+  const hasStream = (req) => req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0;
+  function forward(req, res, ip, c, allowed, body, again = false) {
+    if (!up) { res.writeHead(404, { 'content-type': 'text/plain' }); return void res.end('Not found'); }
     const headers = upstreamHeaders(req, ip);
     const path = req.url.split('?')[0];
     const robots = !allowed && path === '/robots.txt' && req.method === 'GET';
@@ -66,7 +72,7 @@ export function createHoney(cfg, extraSink = () => {}) {
     if (body) { delete headers['content-length']; headers['content-length'] = body.length; }
     else if (req.headers['transfer-encoding']) headers['transfer-encoding'] = 'chunked';
 
-    const ureq = lib.request({ host: upHost, port: upPort, servername: net.isIP(upHost) ? undefined : upHost, method: req.method, path: req.url, headers, agent }, (ures) => {
+    const ureq = lib.request({ ...target, method: req.method, path: req.url, headers, agent: again ? false : agent }, (ures) => {
       const h = { ...ures.headers };
       for (const k of HOP) delete h[k];
       if (h.server) serverHeader = h.server;
@@ -90,7 +96,7 @@ export function createHoney(cfg, extraSink = () => {}) {
       }
       if (wantsHtml && ures.statusCode === 200 && /text\/html/.test(h['content-type'] || '') && !h['content-encoding']) {
         delete h['content-length']; delete h['content-md5']; delete h['accept-ranges'];
-        res.writeHead(200, h);
+        res.writeHead(200, h); res.flushHeaders();
         // Se añade al final del stream: no se acumula la página ni se rompe el SSR progresivo.
         let full = null;
         const add = new Transform({
@@ -101,15 +107,18 @@ export function createHoney(cfg, extraSink = () => {}) {
         return void ures.pipe(add).pipe(res);
       }
       res.writeHead(ures.statusCode, h);
+      if (!h['content-length']) res.flushHeaders(); // SSE: las cabeceras salen ya, sin esperar al primer dato
       ures.on('error', () => res.destroy());
       ures.pipe(res);
     });
     ureq.on('error', () => {
       if (res.headersSent) return res.destroy();
+      // La web cerró una conexión que se iba a reutilizar. Una lectura se puede repetir sin riesgo; un POST, no.
+      if (ureq.reusedSocket && !again && !res.destroyed && !hasStream(req) && (req.method === 'GET' || req.method === 'HEAD')) return forward(req, res, ip, c, allowed, body, true);
       res.writeHead(502, { 'content-type': 'text/plain' }); res.end('Bad gateway');
     });
     res.on('close', () => { if (!res.writableFinished) ureq.destroy(); });
-    if (body) ureq.end(body); else req.pipe(ureq);
+    if (body) ureq.end(body); else if (hasStream(req)) req.pipe(ureq); else ureq.end();
   }
 
   const readBody = (req) => new Promise((ok, ko) => {
@@ -138,18 +147,36 @@ export function createHoney(cfg, extraSink = () => {}) {
       if (!res.headersSent) res.writeHead(500); res.end();
     });
   });
-  server.on('upgrade', (req, sock, head) => { // WebSocket: túnel transparente
-    const ip = clientIp(req);
-    const h = { ...upstreamHeaders(req, ip), connection: 'Upgrade', upgrade: req.headers.upgrade };
-    const opts = { host: upHost, port: upPort };
-    const u = secure ? tls.connect({ ...opts, servername: net.isIP(upHost) ? undefined : upHost }) : net.connect(opts);
-    u.once(secure ? 'secureConnect' : 'connect', () => {
-      u.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(h).flatMap(([k, v]) => [].concat(v).map((x) => `${k}: ${x}\r\n`)).join('') + '\r\n');
+  // Respuesta HTTP normal sobre una conexión que pedía Upgrade.
+  const plainResponse = (req, sock) => {
+    const res = new http.ServerResponse(req);
+    res.shouldKeepAlive = false; res.assignSocket(sock);
+    res.on('finish', () => { res.detachSocket(sock); sock.end(); });
+    return res;
+  };
+  server.on('upgrade', (req, sock, head) => {
+    sock.on('error', () => sock.destroy());
+    const ip = clientIp(req), res = () => plainResponse(req, sock);
+    const hasBody = req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0;
+    if (hasBody) return void sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    let d = { action: 'pass', client: null };
+    try { d = engine.decide({ ip, method: req.method, url: req.url, headers: req.headers, body: '' }); } catch (e) { console.error('[honeyAI]', e); }
+    if (d.action === 'decoy') return void sendDecoy(req, res(), d).catch(() => sock.destroy());
+    if (!up || String(req.headers.upgrade).toLowerCase() !== 'websocket') return forward(req, res(), ip, d.client, !d.client, null); // h2c y otros: petición normal
+    // El túnel solo se abre si la web responde 101. Si no, quedaría una vía sin vigilar hasta ella.
+    const ureq = lib.request({ ...target, method: req.method, path: req.url, agent: false, headers: { ...upstreamHeaders(req, ip), connection: 'Upgrade', upgrade: 'websocket' } });
+    ureq.on('upgrade', (ures, u, uhead) => {
+      const raw = []; for (let i = 0; i < ures.rawHeaders.length; i += 2) raw.push(`${ures.rawHeaders[i]}: ${ures.rawHeaders[i + 1]}\r\n`);
+      sock.write(`HTTP/1.1 101 ${ures.statusMessage || 'Switching Protocols'}\r\n${raw.join('')}\r\n`);
+      if (uhead.length) sock.write(uhead);
       if (head.length) u.write(head);
-      u.pipe(sock).pipe(u);
+      u.setTimeout(0); sock.setTimeout(0); u.pipe(sock).pipe(u);
+      u.on('error', () => sock.destroy()); u.on('close', () => sock.destroy()); sock.on('close', () => u.destroy());
     });
-    u.on('error', () => sock.destroy()); sock.on('error', () => u.destroy());
-    u.on('close', () => sock.destroy()); sock.on('close', () => u.destroy());
+    ureq.on('response', (ures) => { const h = { ...ures.headers }; for (const k of HOP) delete h[k]; const r = res(); r.writeHead(ures.statusCode, h); ures.on('error', () => sock.destroy()); ures.pipe(r); });
+    ureq.on('error', () => { if (!sock.destroyed) sock.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
+    sock.on('close', () => ureq.destroy());
+    ureq.end();
   });
   return { server, engine, state, world, canaries };
 }

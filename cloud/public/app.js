@@ -108,12 +108,18 @@ function copy(text) {
   return h('div', { cls: 'code' }, h('pre', { tabindex: 0 }, text), b);
 }
 const step = (title, text, code) => h('div', { cls: 'step' }, h('h2', null, title), text && h('p', null, text), code && copy(code));
-let method = 'proxy';
+let method = 'traps';
 function install(s) {
   const key = keys.get(s.id), K = key || 'TU_CLAVE', host = s.domain;
+  const run = (arg) => `docker run -d --name honeyai --restart unless-stopped \\\n  --add-host host.docker.internal:host-gateway \\\n  -p 127.0.0.1:8080:8080 -v honeyai:/data -w /data \\\n  -e HONEYAI_KEY=${K} \\\n  -e HONEYAI_CLOUD=${cloud} \\\n  -e DATA_DIR=/data -e TRUST_PROXY=1 \\\n  node:24-alpine npx -y ${cloud}/agent.tgz ${arg}`;
   const METHODS = {
-    proxy: ['Agente', 'Cualquier web. Va delante de tu servidor.', () => [
-      step('1. Arranca el agente junto a tu web', 'Cambia el puerto 3000 por el de tu web. Necesita Docker.', `docker run -d --name honeyai --restart unless-stopped \\\n  --add-host host.docker.internal:host-gateway \\\n  -p 127.0.0.1:8080:8080 -v honeyai:/data -w /data \\\n  -e HONEYAI_KEY=${K} \\\n  -e HONEYAI_CLOUD=${cloud} \\\n  -e DATA_DIR=/data -e TRUST_PROXY=1 \\\n  node:24-alpine npx -y ${cloud}/agent.tgz http://host.docker.internal:3000`),
+    traps: ['Solo trampas (recomendado)', 'Tu nginx o Caddy sigue sirviendo la web. Si honeyAI falla, tus visitantes no lo notan.', () => [
+      step('1. Arranca honeyAI en tu servidor', 'Necesita Docker.', run('--traps')),
+      step('2. Genera la configuración', 'Para Caddy, cambia nginx por caddy en los dos sitios.', `sudo mkdir -p /etc/honeyai\ndocker exec honeyai npx -y ${cloud}/agent.tgz config nginx | sudo tee /etc/honeyai/nginx.conf`),
+      step('3. Inclúyela en tu servidor web y recárgalo', 'Dentro del server { } de tu web. Con Caddy, dentro del bloque de tu web: import /etc/honeyai/caddy.conf', 'include /etc/honeyai/nginx.conf;'),
+      step('4. Pon los cebos', 'Las primeras líneas de ese fichero dicen qué añadir a tu robots.txt y a tus páginas.')]],
+    proxy: ['Proxy completo', 'Detecta más, pero toda la web pasa por honeyAI: si se para, la web también.', () => [
+      step('1. Arranca el agente junto a tu web', 'Cambia el puerto 3000 por el de tu web. Necesita Docker.', run('http://host.docker.internal:3000')),
       step('Sin Docker, con Node 22 o superior', 'En PowerShell:', `$env:HONEYAI_KEY="${K}"; $env:HONEYAI_CLOUD="${cloud}"; $env:TRUST_PROXY="1"; npx -y ${cloud}/agent.tgz http://127.0.0.1:3000`),
       step('2. Apunta tu dominio al agente', 'Cambia el destino en tu servidor TLS. Con Caddy:', `${host} {\n    reverse_proxy 127.0.0.1:8080\n}`),
       step('Con nginx', null, `location / {\n    proxy_pass http://127.0.0.1:8080;\n    proxy_http_version 1.1;\n    proxy_set_header Host $host;\n    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n    proxy_set_header X-Forwarded-Proto $scheme;\n    proxy_set_header Upgrade $http_upgrade;\n    proxy_set_header Connection $http_connection;\n}`),

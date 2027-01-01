@@ -1,3 +1,5 @@
+import { add, copy, mark } from './score.js';
+
 // Señales -> puntos. Ninguna señal débil marca por sí sola (umbral por defecto: 50).
 const TOOLS = [
   [/sqlmap|nuclei|nikto|ffuf|gobuster|feroxbuster|dirsearch|dalfox|wpscan|katana|masscan|nmap|zgrab|artex/i, 60, 'herramienta ofensiva'],
@@ -26,26 +28,31 @@ export const decode = (s) => {
   return v;
 };
 
-export function inspect(client, req, body) {
-  const url = decode(req.url), hits = [];
-  const ua = req.headers['user-agent'] || '';
-  const once = (id, pts, why) => { if (!client.seen.has(id)) { client.seen.add(id); hits.push([pts, why]); } };
+const attackIn = (text) => (SQLI.test(text) ? 'sqli' : LFI.test(text) ? 'lfi' : OTHER.find(([, re]) => re.test(text))?.[0] ?? null);
+const BODY_MAX = 40; // lo que va en un cuerpo nunca marca por sí solo: puede ser un artículo sobre /etc/hosts
 
-  if (!ua) once('noua', 15, 'sin User-Agent');
-  for (const [re, pts, why] of TOOLS) if (re.test(ua)) { once('ua:' + why, pts, `${why}: ${ua.slice(0, 40)}`); break; }
-  const text = url + '\n' + (body ? decode(body) : '');
-  const attack = SQLI.test(text) ? 'sqli' : LFI.test(text) ? 'lfi' : OTHER.find(([, re]) => re.test(text))?.[0] ?? null;
-  if (attack) hits.push([25, `payload ${attack}`]);
-  if (PROBE.test(url)) hits.push([12, 'sondeo de ruta sensible']);
-  if (ua && client.uas.size < 20 && !client.uas.has(ua)) {
-    client.uas.add(ua);
-    if (client.uas.size === 4) once('uas', 10, 'varias herramientas desde la misma IP');
+/** Puntúa la petición. Devuelve el ataque que lleva la URL, si lo hay. */
+export function inspect(c, req, body) {
+  const url = decode(req.url), ua = req.headers['user-agent'] || '';
+  if (!ua) add(c, 15, 'sin User-Agent', { id: 'noua' });
+  for (const [re, pts, why] of TOOLS) if (re.test(ua)) { add(c, pts, `${why}: ${copy(ua, 40)}`, { id: 'ua:' + why, strong: pts >= 50 }); break; }
+  const attack = attackIn(url);
+  if (attack) add(c, 25, `payload ${attack}`, { id: `p:${attack}:${mark(url)}` }); // recargar la misma URL no suma
+  const inBody = body ? attackIn(decode(body)) : null;
+  if (inBody && c.bodyPts < BODY_MAX && add(c, 20, `payload ${inBody} en el cuerpo`, { id: 'b:' + inBody })) c.bodyPts += 20;
+  if (ua && c.uas.size < 4) {
+    c.uas.add(mark(ua));
+    if (c.uas.size === 4) add(c, 10, 'varias herramientas desde la misma IP', { id: 'uas' });
   }
-  for (const [pts, why] of hits) { client.score += pts; client.reasons.add(why); }
   return attack;
 }
 
-export function note404(client) {
-  client.n404++;
-  if (client.n404 % 12 === 0) { client.score += 15; client.reasons.add('ráfaga de 404'); }
+/** La web real respondió 404. Solo entonces cuenta un sondeo: en un WordPress, /wp-admin es una ruta normal. */
+export function note404(c, path) {
+  const p = PROBE.exec(path)?.[1];
+  if (p) add(c, 12, 'sondeo de ruta sensible', { id: 'probe:' + p.toLowerCase() });
+  const k = mark(path);
+  if (c.missing.has(k) || c.missing.size >= 120) return; // el mismo fichero roto pedido cien veces es una web con un enlace roto
+  c.missing.add(k);
+  if (c.missing.size % 12 === 0) add(c, 15, 'ráfaga de 404');
 }

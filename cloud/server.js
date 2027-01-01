@@ -24,7 +24,7 @@ export function createCloud({ db, publicUrl, signup = 'first', trustProxy = 0 })
   const origin = new URL(publicUrl).origin, secure = origin.startsWith('https:');
   const files = Object.fromEntries(Object.entries(STATIC).map(([p, [f, t]]) => [p, { type: t + '; charset=utf-8', body: fs.readFileSync(new URL(f, PUB)) }]));
   const tgz = packAgent();
-  const byIp = new Limiter(30, 15 * 60_000), byEmail = new Limiter(10, 15 * 60_000), syncLimit = new Limiter(600, 60_000);
+  const byIp = new Limiter(30, 15 * 60_000), byEmail = new Limiter(200, 15 * 60_000) /* alto: con pocos, cualquiera podría dejar fuera al dueño de un email */, rowLimit = new Limiter(20_000, 3600_000), syncLimit = new Limiter(600, 60_000);
   const ipOf = (req) => {
     const ch = trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean) : [];
     return ch[Math.max(0, ch.length - trustProxy)] || req.socket.remoteAddress;
@@ -58,6 +58,7 @@ export function createCloud({ db, publicUrl, signup = 'first', trustProxy = 0 })
       for (const c of (Array.isArray(b.clients) ? b.clients : []).slice(0, 300)) {
         const ip = str(c?.ip, 60); if (!ip) continue;
         const old = db.get('SELECT kind, linked FROM attackers WHERE site_id = ? AND ip = ?', site.id, ip);
+        if (!old && !rowLimit.hit('a' + site.id)) continue;
         const k = KINDS[Math.max(KINDS.indexOf(c.kind), KINDS.indexOf(old?.kind), 0)];
         const linked = [...new Set([...(old ? JSON.parse(old.linked) : []), ...(Array.isArray(c.linked) ? c.linked : []).map((x) => str(x, 20))])];
         db.run(`INSERT INTO attackers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET tag=excluded.tag, kind=excluded.kind, score=max(score,excluded.score), depth=max(depth,excluded.depth),
@@ -65,7 +66,7 @@ export function createCloud({ db, publicUrl, signup = 'first', trustProxy = 0 })
           site.id, ip, str(c.id, 20), k, int(c.score, 1e6), int(c.depth, 255), list(c.reasons, 8, 120), list(linked, 10, 20), int(c.heldMs), int(c.requests), int(c.decoys), int(c.bytes), int(c.canaryHits), now, now);
       }
       for (const e of (Array.isArray(b.events) ? b.events : []).slice(0, 300)) {
-        if (!TYPES.has(e?.type)) continue;
+        if (!TYPES.has(e?.type) || !rowLimit.hit('e' + site.id)) continue;
         const at = Date.parse(e.t);
         db.run('INSERT INTO events (site_id, at, type, ip, detail, bytes) VALUES (?,?,?,?,?,?)', site.id, at > now - 86400_000 && at <= now + 60_000 ? at : now, e.type, str(e.ip, 60), str(e.detail, 300), int(e.bytes));
       }

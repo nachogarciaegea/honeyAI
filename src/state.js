@@ -1,4 +1,5 @@
 import { clientKey } from './ip.js';
+import { add, copy, decay } from './score.js';
 
 const MAX_CLIENTS = 10_000;
 export const estTokens = (bytes) => Math.round(bytes / 3.5); // estimación prudente para JSON/HTML
@@ -18,13 +19,13 @@ export class State {
     let c = this.clients.get(key);
     if (c) this.clients.delete(key);
     else c = {
-      key, id: this.canaries.clientId(key), score: 0, reasons: new Set(), seen: new Set(), uas: new Set(),
-      n404: 0, requests: 0, decoys: 0, bytes: 0, depth: 0, canaryHits: 0, linked: new Set(),
+      key, id: this.canaries.clientId(key), score: 0, weak: 0, strong: 0, scoredAt: Date.now(), bodyPts: 0,
+      reasons: new Set(), seen: new Set(), uas: new Set(), missing: new Set(), callbacks: 0, requests: 0, decoys: 0, bytes: 0, depth: 0, canaryHits: 0, linked: new Set(),
       first: Date.now(), last: 0, trappedAt: 0, kind: 'visitante',
     };
     this.clients.set(key, c);  // reinsertar = LRU
     if (this.clients.size > MAX_CLIENTS) this.clients.delete(this.clients.keys().next().value);
-    c.last = Date.now(); c.requests++; this.totals.requests++;
+    decay(c); c.last = Date.now(); c.requests++; this.totals.requests++;
     return c;
   }
   /** Une dos clientes que comparten algo. */
@@ -34,10 +35,11 @@ export class State {
     this.event('enlace', c, `mismo operador que ${other} (${how})`);
   }
   callback(c, host) {
-    if (c.seen.has('cb:' + host) || c.seen.size > 500) return;
-    c.seen.add('cb:' + host); c.score += 60; c.reasons.add('callback ' + host.slice(0, 80));
+    if (!c.seen.has('cb:' + host) && c.callbacks >= 20) return;
+    if (!add(c, 60, 'callback ' + host, { id: 'cb:' + host, strong: true })) return;
+    c.callbacks++;
     const first = this.callbacks.get(host);
-    if (first) this.link(c, first, 'callback ' + host.slice(0, 80));
+    if (first) this.link(c, first, 'callback ' + host);
     else { if (this.callbacks.size >= 5000) this.callbacks.delete(this.callbacks.keys().next().value); this.callbacks.set(host, c.id); }
   }
   flagged(c) { return c.score >= this.cfg.threshold; }
@@ -50,7 +52,7 @@ export class State {
   }
 
   event(type, c, detail, extra = {}) {
-    const e = { n: ++this.seq, t: new Date().toISOString(), type, ip: c.key, id: c.id, detail: String(detail).slice(0, 300), ...extra };
+    const e = { n: ++this.seq, t: new Date().toISOString(), type, ip: c.key, id: c.id, detail: copy(detail, 300), ...extra };
     this.events.push(e);
     if (this.events.length > 500) this.events.shift();
     this.sink(e);

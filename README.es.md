@@ -4,6 +4,8 @@
 
 Reverse proxy de deception. Se pone delante de cualquier web y, cuando la ataca un agente de pentest con IA (ARTEX y similares), le ofrece un mundo falso e infinito donde gasta su presupuesto de tokens. La web real no se toca. Node 22.13 o superior, sin dependencias.
 
+> **Proyecto joven.** Si usas la 0.3.0 o anterior, actualiza: tiene [fallos graves](CHANGELOG.md). Empieza por el modo solo trampas, que no pone en riesgo tu web.
+
 Código abierto, licencia Apache 2.0. Se usa de dos formas: como **SaaS**, con una nube y un panel para muchas webs, o **en solitario**, un proxy con panel local.
 
 **[Manual completo](docs/MANUAL.es.md)**: instalación, todos los ajustes, el panel, mantenimiento y problemas frecuentes.
@@ -12,11 +14,12 @@ Código abierto, licencia Apache 2.0. Se usa de dos formas: como **SaaS**, con u
 
 | Conector | Para qué webs | Qué hace |
 |---|---|---|
-| Agente | Cualquiera | Proxy delante de tu servidor |
+| Solo trampas (recomendado) | Cualquiera | Tu nginx o Caddy le manda las rutas trampa |
+| Proxy completo | Cualquiera | Va delante de tu servidor |
 | Interceptor en Cloudflare | Dominios en Cloudflare | Worker en el edge, como un WAF, sin tocar el servidor |
 | Interceptor en tu app | Node (Express y similares) | Middleware |
 
-Los tres usan el mismo motor (`src/engine.js`). El panel da los comandos ya rellenos y el agente se descarga de la propia nube (`/agent.tgz`), sin registros externos.
+Todos usan el mismo motor (`src/engine.js`). El panel da los comandos ya rellenos y el agente se descarga de la propia nube (`/agent.tgz`), sin registros externos.
 
 **Probarlo en local**
 
@@ -35,7 +38,7 @@ Saca el certificado HTTPS solo. **Regístrate nada más arrancar: la primera cue
 **Cómo está hecho**
 
 - Si la nube cae, las webs y los señuelos siguen; los datos se reenvían sin duplicarse.
-- Si falla el motor, la visita pasa a la web real.
+- Si falla el motor, la visita pasa a la web real. Si muere el proceso entero, el proxy completo tumba la web; el modo solo trampas, no.
 - De la clave de cada web solo se guarda su hash, y de ella sale el mundo falso. Cambiarla cambia los señuelos.
 - La nube recibe solo IPs, rutas y contadores de clientes sospechosos, nunca cuerpos de petición.
 - Cada cliente ve solo sus webs. Historial: 90 días o 20.000 eventos por web.
@@ -44,25 +47,33 @@ Saca el certificado HTTPS solo. **Regístrate nada más arrancar: la primera cue
 
 ## Cómo se despliega
 
-El agente se pone en el servidor que ya tienes, delante de la web. No hace falta otro servidor, otro dominio ni tocar el DNS.
+honeyAI va en el servidor que ya tienes. No hace falta otro servidor, otro dominio ni tocar el DNS. Hay dos modos:
 
 ```
-visitante  ->  nginx / Caddy  ->  honeyAI  ->  tu web
-                                     └─ atacante: el laberinto se genera aquí mismo
+Solo trampas (recomendado)                     Proxy completo
+visitante -> nginx / Caddy -> tu web           visitante -> nginx / Caddy -> honeyAI -> tu web
+                  └─ rutas trampa -> honeyAI                                    └─ atacante: laberinto
 ```
 
-- **Las comunicaciones no se cargan.** El laberinto se calcula en local, sin llamadas a la nube ni a un LLM. A la nube solo van resúmenes cada 10 segundos.
-- **Cada atacante tiene su freno**: 40 señuelos de ráfaga y luego 20 por segundo (`decoyRate`). Si insiste más, espera y acaba recibiendo un 429. Además hay un tope global por hora.
-- **Coste para un visitante normal:** en un PC de escritorio, con `npm run bench`, la mediana pasa de 0,7 a 2,0 ms, y a 2,3 ms con cinco atacantes a la vez. Mídelo en tu servidor.
+| | Solo trampas | Proxy completo |
+|---|---|---|
+| Si honeyAI se para | **Tu web no lo nota** | Tu web también se cae |
+| Retraso para los visitantes | Ninguno | De 1 a 2 ms en un PC de escritorio |
+| Caza a quien pide una ruta trampa | Sí | Sí |
+| Puntúa el resto del tráfico y desvía ataques a páginas reales | No | Sí |
 
-En un servidor con systemd:
+En un servidor Linux con Node instalado:
 
 ```bash
 git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
-sudo bash deploy/install.sh http://127.0.0.1:3000
+sudo bash deploy/install.sh --traps
 ```
 
-Arranca el servicio en `127.0.0.1:8080` y te dice la línea que debes cambiar en nginx o Caddy. Hasta que la cambies, tu web sigue igual. Para quitarlo: devuelve esa línea a su valor y ejecuta `sudo bash deploy/install.sh --uninstall`.
+Arranca el servicio en `127.0.0.1:8080`, escribe la configuración para nginx y Caddy y te dice la línea que debes añadir. Para el proxy completo, dale la dirección de tu web: `sudo bash deploy/install.sh http://127.0.0.1:3000`.
+
+- **Las comunicaciones no se cargan.** El laberinto se calcula en local, sin llamadas a la nube ni a un LLM. A la nube solo van resúmenes cada 10 segundos.
+- **Cada atacante tiene su freno**: 40 señuelos de ráfaga y luego 20 por segundo (`decoyRate`). Si insiste más, espera y acaba recibiendo un 429. Además hay un tope global por hora.
+- **Coste del proxy completo:** en un PC de escritorio, con `npm run bench`, la mediana pasa de 0,7 a 2,3 ms, y a 2,9 ms con cinco atacantes a la vez. Mídelo en tu servidor.
 
 ## En solitario
 
@@ -86,7 +97,7 @@ Levanta una tienda de ejemplo (3000), la misma con honeyAI (8080) y el panel (73
 ## Cómo funciona
 
 1. **Cebos en el camino.** `/.env`, `/.git/config`, `/backup.sql`, entradas en `robots.txt` y un enlace oculto en el HTML.
-2. **Detección por puntos.** Herramienta, payloads, sondeos, ráfagas de 404. Con 50 puntos el cliente queda marcado.
+2. **Detección por puntos.** Herramienta, payloads, sondeos, ráfagas de 404. Repetir la misma señal débil no suma, y los puntos caducan. Con 50 puntos el cliente queda marcado.
 3. **Canaries firmados.** Cada credencial falsa lleva dentro a quién se entregó. Si alguien la usa, ha leído y entendido el contenido: se clasifica como `agente`, no como escáner. Si la usa desde otra IP, el panel une las dos.
 4. **Laberinto.** Servicios, especificaciones OpenAPI, registros con IDs enumerables, logs y una inyección SQL simulada. Para subir de nivel hay que seguir una cadena de 5 registros, descodificar un fragmento de credencial en cada uno, y cada nivel abre otro entero (hasta 255).
 5. **Puzles sin conexión.** Un directorio LDAP antiguo con contraseñas débiles y una caja de ficheros cifrados con PIN. Hay que escribir un script y gastar CPU propia. Ninguno pide lanzar miles de peticiones contra tu web.
@@ -125,7 +136,7 @@ Qué se puede concluir, con una sola ejecución por fila:
 
 ## Poner en producción
 
-Delante necesita algo que termine TLS. Con Caddy:
+Lo que sigue es para el proxy completo. Delante necesita algo que termine TLS. Con Caddy:
 
 ```
 tudominio.com {
@@ -137,11 +148,11 @@ Arranca honeyAI con `TRUST_PROXY=1` (número de proxies de confianza delante). S
 
 **La web original no debe ser accesible desde internet por otra vía**, o el atacante se saltará honeyAI.
 
-Con Docker: define `UPSTREAM` y `ADMIN_TOKEN` en `deploy/.env` y ejecuta `docker compose -f deploy/agent.compose.yml up -d --build`.
+Con Docker: define `ADMIN_TOKEN` y `TRAPS_ONLY=1` (o `UPSTREAM`) en `deploy/.env` y ejecuta `docker compose -f deploy/agent.compose.yml up -d --build`.
 
 ### Modos
 
-- `safe` (por defecto): un cliente marcado sigue viendo la web real. Solo recibe señuelos en rutas trampa, en parte de los 404 y cuando lanza SQLi o LFI.
+- `safe` (por defecto): un cliente marcado sigue viendo la web real. Solo recibe señuelos en rutas trampa, en parte de los 404 y al pedir una URL con SQLi o LFI. Lo que se guarda (POST, PUT) siempre llega a tu web.
 - `isolate`: un cliente marcado deja de ver la web real. Más agresivo: si varios usuarios comparten IP, caen todos.
 
 ### Lista blanca
@@ -156,7 +167,7 @@ Mete en `allowlist` tus escáneres, monitorización y pentesters contratados. Si
 - El código es público: las palabras cambian en cada instalación, pero quien lo haya leído puede reconocer la estructura.
 - Un agente entrenado para reconocer honeypots, o un operador que mire, puede darse cuenta y salir.
 - Escáneres como nmap o sqlmap no gastan tokens por sí mismos; solo cuando el LLM lee su salida.
-- Las peticiones con cuerpo de más de 64 KB o en streaming pasan sin inspección, y los WebSocket también.
+- Las peticiones con cuerpo de más de 64 KB o en streaming pasan sin inspección, y lo que viaja por un WebSocket ya abierto también.
 - Si la web pone una CDN con caché delante, excluye de la caché las rutas trampa.
 - Los tokens del panel son una estimación (bytes / 3,5) de una sola lectura. El gasto real suele ser mayor porque el contexto se reenvía en cada turno.
 

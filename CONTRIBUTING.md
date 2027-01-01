@@ -4,7 +4,7 @@ Issues and pull requests are welcome, in English or Spanish. For something big, 
 
 ## Rules of the project
 
-- **The real site comes first.** When in doubt, a request passes. A false positive costs more than a missed attacker.
+- **The real site comes first.** When in doubt, a request passes. A write (POST, PUT) is never swapped for a decoy on a real path. A false positive costs more than a missed attacker.
 - **No dependencies, no LLM inside.**
 - **No striking back.** No prompt injection, no executable payloads, no contact with the attacker or with third parties.
 - **No load on the host.** A puzzle must be solvable offline. Nothing may invite thousands of requests.

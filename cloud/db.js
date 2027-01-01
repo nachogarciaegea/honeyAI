@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS metrics (
   site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, hour INTEGER NOT NULL, requests INTEGER NOT NULL, decoys INTEGER NOT NULL,
   bytes INTEGER NOT NULL, canary_hits INTEGER NOT NULL, PRIMARY KEY (site_id, hour));
 `;
-const KEEP_EVENTS = 20_000, KEEP_DAYS = 90;
+const KEEP_EVENTS = 20_000, KEEP_DAYS = 90, KEEP_ATTACKERS = 5000;
 
 export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -43,6 +43,7 @@ export function openDb(file) {
       this.run('DELETE FROM events WHERE at < ?', old); this.run('DELETE FROM attackers WHERE last_at < ?', old);
       this.run('DELETE FROM metrics WHERE hour < ?', Math.floor(old / 3600_000)); this.run('DELETE FROM agents WHERE seen_at < ?', now - 7 * 86400_000);
       for (const s of this.all('SELECT id FROM sites')) this.run('DELETE FROM events WHERE site_id = ? AND n <= (SELECT n FROM events WHERE site_id = ? ORDER BY n DESC LIMIT 1 OFFSET ?)', s.id, s.id, KEEP_EVENTS);
+      for (const s of this.all('SELECT id FROM sites')) this.run('DELETE FROM attackers WHERE site_id = ? AND rowid NOT IN (SELECT rowid FROM attackers WHERE site_id = ? ORDER BY last_at DESC LIMIT ?)', s.id, s.id, KEEP_ATTACKERS);
     },
     close: () => db.close(),
   };

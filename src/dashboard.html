@@ -34,7 +34,7 @@ const dur=ms=>ms<1000?'–':ms<60000?Math.round(ms/1000)+' s':Math.round(ms/6000
 function table(heads,rows,empty){if(!rows.length)return el('div',empty,'empty');const t=el('table'),h=el('tr');heads.forEach(x=>h.append(el('th',x[0],x[1])));t.append(h,...rows);return t}
 async function tick(){try{
 const s=await(await fetch('/api/state')).json(),t=s.totals;
-$('sub').textContent=`Protege ${s.upstream}, modo ${s.mode}, ${nf.format(t.requests)} peticiones`;
+$('sub').textContent=`${s.upstream?`Protege ${s.upstream}`:'Solo trampas'}, modo ${s.mode}, ${nf.format(t.requests)} peticiones`;
 $('tok').textContent=nf.format(t.tokens);$('usd').textContent='$'+(t.tokens/1e6*s.usdPerMTok).toFixed(2);
 $('ag').textContent=t.agents;$('tr').textContent=t.trapped;$('ca').textContent=nf.format(t.canaryHits);
 $('cl').replaceChildren(table([['Origen'],['Tipo'],['Por qué'],['Nivel','n'],['Señuelos','n'],['Tokens','n'],['Retenido','n']],s.clients.map(c=>{const r=el('tr'),o=el('td',c.ip);o.append(el('small',c.id+(c.linked.length?', mismo operador que '+c.linked.join(', '):'')));r.append(o,el('td',c.kind,c.kind),el('td',c.reasons.join(', ')),el('td',c.depth,'n'),el('td',nf.format(c.decoys),'n'),el('td',nf.format(c.tokens),'n'),el('td',dur(c.heldMs),'n'));return r}),'Nadie ha caído todavía.'));

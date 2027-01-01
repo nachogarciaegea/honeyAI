@@ -7,6 +7,7 @@ import { inspect, note404 } from './detect.js';
 import { decode } from './detect.js';
 import { callbacks } from './traces.js';
 import { parseCidr, inList } from './ip.js';
+import { add } from './score.js';
 import { SETTINGS, pickSettings } from './settings.js';
 
 export const MAX_INSPECT = 64 * 1024;
@@ -45,7 +46,7 @@ export class Engine {
     });
     for (const cb of callbacks([decode(r.url), decode(body), ...Object.values(h)].join('\n'))) state.callback(c, cb);
     for (const k of creds) {
-      c.canaryHits++; state.totals.canaryHits++; c.score += 100; c.reasons.add('usó una credencial canary');
+      c.canaryHits++; state.totals.canaryHits++; add(c, 100, 'usó una credencial canary', { strong: true });
       if (k.clientId && k.clientId !== c.id) c.linked.add(k.clientId);
       const tag = `${k.via}:${k.level}:${k.clientId}`;
       if (!c.seen.has(tag)) {
@@ -53,12 +54,12 @@ export class Engine {
         state.event('canary', c, `credencial de nivel ${k.level} (${k.via})${k.clientId !== c.id ? `, entregada antes a ${k.clientId ?? 'desconocido'}` : ''} en ${r.method} ${path.slice(0, 120)}`);
       }
     }
-    if (owned && !c.seen.has('trap')) { c.seen.add('trap'); c.score += 60; c.reasons.add('entró en una trampa'); }
+    if (owned) add(c, 60, 'entró en una trampa', { id: 'trap', strong: true });
     state.classify(c);
 
     const decoy = (out, label) => {
-      if (out.solved && !c.seen.has(out.solved)) {
-        c.seen.add(out.solved); c.score += 100; c.reasons.add('resolvió un puzle offline'); state.classify(c);
+      if (out.solved && add(c, 100, 'resolvió un puzle offline', { id: out.solved, strong: true })) {
+        state.classify(c);
         state.event('puzle', c, out.solved);
       }
       return { action: 'decoy', client: c, out: this.withCookie(c, h.cookie, out), label };
@@ -73,8 +74,9 @@ export class Engine {
         level: creds.reduce((m, x) => Math.max(m, x.level), 0),
       }), 'laberinto');
     }
-    if (flagged && (attack === 'sqli' || attack === 'lfi') && state.canDecoy()) {
-      return decoy(world.divert(attack, [...new URLSearchParams(search || body).values()].join(' ') || path), 'ataque desviado');
+    // Solo lecturas: desviar un guardado haría perder datos a un usuario que no fuera un atacante.
+    if (flagged && (r.method === 'GET' || r.method === 'HEAD') && (attack === 'sqli' || attack === 'lfi') && state.canDecoy()) {
+      return decoy(world.divert(attack, [...new URLSearchParams(search).values()].join(' ') || path), 'ataque desviado');
     }
     return { action: 'pass', client: c };
   }
@@ -88,7 +90,7 @@ export class Engine {
 
   /** La web real respondió 404: a un cliente marcado se le puede dar una ruta fantasma. */
   on404(c, method, path) {
-    note404(c); this.state.classify(c);
+    note404(c, String(path).split('?')[0]); this.state.classify(c);
     if (!this.state.flagged(c) || method !== 'GET' || !this.state.canDecoy()) return null;
     const out = this.world.ghost(path);
     return out && { action: 'decoy', client: c, out, label: 'ruta fantasma' };

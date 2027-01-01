@@ -1,10 +1,13 @@
-# Agente en solitario, sin nube. UPSTREAM y ADMIN_TOKEN van en deploy/.env
+# Agente en solitario, sin nube. En deploy/.env: ADMIN_TOKEN y TRAPS_ONLY=1 (recomendado) o UPSTREAM=http://host.docker.internal:3000
+# Con TRAPS_ONLY, la configuración para tu servidor web sale de:
+#   docker compose -f deploy/agent.compose.yml exec honeyai node src/index.js config nginx
 services:
   honeyai:
     build: { context: .., dockerfile: deploy/agent.Dockerfile }
     restart: unless-stopped
     environment:
-      UPSTREAM: ${UPSTREAM:?define UPSTREAM, p. ej. http://host.docker.internal:3000}
+      UPSTREAM: ${UPSTREAM:-}
+      TRAPS_ONLY: ${TRAPS_ONLY:-}
       ADMIN_HOST: 0.0.0.0
       ADMIN_TOKEN: ${ADMIN_TOKEN:?define ADMIN_TOKEN}
       TRUST_PROXY: ${TRUST_PROXY:-1}

@@ -29,7 +29,10 @@ export default {
     let h, d, url, path;
     try {
       h = boot(env);
-      if (!h.sync.last) await h.sync.flush(); // primera petición del isolate: trae los ajustes
+      if (!h.sync.last) { // primera petición del isolate: trae los ajustes, sin hacer esperar a la visita si el panel tarda
+        const first = h.sync.flush(); ctx.waitUntil(first);
+        await Promise.race([first, new Promise((r) => setTimeout(r, 300))]);
+      }
       const u = new URL(request.url); url = u.pathname + u.search; path = u.pathname;
       const len = Number(request.headers.get('content-length') || 0), type = request.headers.get('content-type') || '';
       const body = len > 0 && len <= MAX_INSPECT && !/multipart|octet-stream|image|video/.test(type) ? await request.clone().text() : '';

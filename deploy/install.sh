@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs honeyAI as a systemd service next to the web server you already have. It changes nothing in nginx,
 # Caddy or DNS: it prints the one line for you to change. Run it again to update.
-#   sudo bash deploy/install.sh http://127.0.0.1:3000
-#   sudo HONEYAI_KEY=... HONEYAI_CLOUD=https://panel.example.com bash deploy/install.sh http://127.0.0.1:3000
+#   sudo bash deploy/install.sh --traps                    recommended: your web server sends only the trap paths
+#   sudo bash deploy/install.sh http://127.0.0.1:3000      full proxy: all traffic goes through honeyAI
+#   sudo HONEYAI_KEY=... HONEYAI_CLOUD=https://panel.example.com bash deploy/install.sh --traps
 #   sudo bash deploy/install.sh --uninstall      (keeps /var/lib/honeyai)
 set -euo pipefail
 die() { echo "Stopped: $*" >&2; exit 1; }
@@ -13,7 +14,7 @@ UNIT=/etc/systemd/system/honeyai.service ENV=/etc/honeyai.env APP=/opt/honeyai
 if [ "${1:-}" = --uninstall ]; then
   systemctl disable --now honeyai 2>/dev/null || true
   rm -f "$UNIT"; systemctl daemon-reload
-  echo "Service removed. Point your web server back at your site. Left in place: $APP, $ENV, /var/lib/honeyai"; exit 0
+  echo "Service removed. If your web server still mentions honeyAI, take that line out. Left in place: $APP, $ENV, /etc/honeyai, /var/lib/honeyai"; exit 0
 fi
 
 SRC=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,11 +23,13 @@ NODE=$(command -v node) || die "install Node 22.13 or newer first: https://nodej
 case "$NODE" in /root/*|/home/*) die "the service cannot read $NODE; install Node system-wide" ;; esac
 
 if [ -n "${1:-}" ]; then
-  [[ $1 =~ ^https?://[^[:space:]]+$ ]] || die "'$1' is not a URL such as http://127.0.0.1:3000"
-  (umask 077; { echo "UPSTREAM=$1"; echo "HOST=127.0.0.1"; echo "PORT=${PORT:-8080}"; echo "TRUST_PROXY=${TRUST_PROXY:-1}"; echo "DATA_DIR=/var/lib/honeyai"
+  if [ "$1" = --traps ]; then FIRST=TRAPS_ONLY=1
+  elif [[ $1 =~ ^https?://[^[:space:]]+$ ]]; then FIRST=UPSTREAM=$1
+  else die "'$1' is neither --traps nor a URL such as http://127.0.0.1:3000"; fi
+  (umask 077; { echo "$FIRST"; echo "HOST=127.0.0.1"; echo "PORT=${PORT:-8080}"; echo "TRUST_PROXY=${TRUST_PROXY:-1}"; echo "DATA_DIR=/var/lib/honeyai"
     [ -z "${HONEYAI_KEY:-}" ] || echo "HONEYAI_KEY=$HONEYAI_KEY"; [ -z "${HONEYAI_CLOUD:-}" ] || echo "HONEYAI_CLOUD=$HONEYAI_CLOUD"; } > "$ENV")
 fi
-[ -f "$ENV" ] || die "say which site to protect: sudo bash deploy/install.sh http://127.0.0.1:3000"
+[ -f "$ENV" ] || die "the first time: sudo bash deploy/install.sh --traps"
 
 mkdir -p "$APP"
 if [ "$SRC" != "$APP" ]; then cp -r "$SRC/src" "$SRC/package.json" "$APP/"; fi
@@ -36,6 +39,7 @@ cat > "$UNIT" <<EOF
 Description=honeyAI
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 DynamicUser=yes
@@ -66,6 +70,20 @@ systemctl restart honeyai
 port=$(sed -n 's/^PORT=//p' "$ENV")
 for _ in $(seq 20); do
   if curl -s -o /dev/null -m 3 "http://127.0.0.1:$port/"; then
+    if grep -q '^TRAPS_ONLY=1' "$ENV"; then
+      mkdir -p /etc/honeyai
+      for k in nginx caddy; do (set -a; . "$ENV"; cd "$APP"; "$NODE" src/index.js config $k) > /etc/honeyai/$k.conf; done
+      chmod -R u=rwX,go=rX /etc/honeyai
+      cat <<EOF
+honeyAI is running on 127.0.0.1:$port in traps-only mode. Your site is still served as before. To finish, add one line and reload:
+  nginx   inside your server { }:    include /etc/honeyai/nginx.conf;
+  Caddy   inside your site block:    import /etc/honeyai/caddy.conf
+Then add to robots.txt and to your pages the lines at the top of that file: they are the bait.
+Panel:  ssh -L 7340:127.0.0.1:7340 user@this-server, then http://localhost:7340
+Logs:   journalctl -u honeyai
+EOF
+      exit 0
+    fi
     cat <<EOF
 honeyAI is running on 127.0.0.1:$port. Your site is still served as before. To put honeyAI in front, change
 the upstream of your web server to that address and reload it:

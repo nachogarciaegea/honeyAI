@@ -3,20 +3,32 @@ name: Release
 on: { push: { tags: ["v*"] } }
 permissions: { contents: write, packages: write }
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 24 }
+      - name: La etiqueta coincide con la versión
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm test
+      - run: npm run audit
   images:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Build and push
         run: |
           O=$(echo "$GITHUB_REPOSITORY_OWNER" | tr A-Z a-z) V=${GITHUB_REF_NAME#v}
           for x in agent:honeyai cloud:honeyai-cloud; do
-            docker buildx build --platform linux/amd64,linux/arm64 --push -f deploy/${x%%:*}.Dockerfile \
+            docker buildx build --platform linux/amd64,linux/arm64 --provenance=mode=max --sbom=true --push -f deploy/${x%%:*}.Dockerfile \
               --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
               -t ghcr.io/$O/${x##*:}:$V -t ghcr.io/$O/${x##*:}:latest .
           done

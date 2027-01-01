@@ -1,6 +1,6 @@
 {
   "name": "honeyai",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Puts an endless decoy maze in front of any website, for AI pentest agents",
   "license": "Apache-2.0",
   "repository": "github:nachogarciaegea/honeyAI",
@@ -23,7 +23,7 @@
     "cloud": "node cloud/index.js",
     "demo": "node demo/run.js",
     "demo:saas": "node demo/saas.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --expose-gc --test test/*.test.js",
     "audit": "node scripts/audit.js",
     "test:worker": "node scripts/worker-check.js",
     "bench": "node scripts/bench.js"

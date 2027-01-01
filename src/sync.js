@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { pickSettings } from './settings.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 const MAX_PENDING = 2000, BATCH = 300, COUNTERS = ['requests', 'decoys', 'bytes', 'canaryHits'];
 
 export function cloudUrl(u) {

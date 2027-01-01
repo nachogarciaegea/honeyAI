@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>honeyAI</title>
+<style>
+:root{--bg:#14130f;--panel:#1d1b16;--line:#35312a;--ink:#f3ede0;--dim:#a79f8e;--honey:#f2b134;--red:#ff7d66}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:28px 20px 60px}
+header{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}h1{font-size:20px;margin:0}header span{color:var(--dim)}
+.hero{margin:26px 0;display:flex;flex-wrap:wrap;gap:20px 56px;align-items:end}
+.big{font-size:clamp(44px,8vw,88px);line-height:1;font-weight:650;color:var(--honey);font-variant-numeric:tabular-nums}
+.hero p,.stat p{margin:6px 0 0;color:var(--dim)}.stat b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+h2{font-size:16px;margin:32px 0 10px}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border:0}th{color:var(--dim);font-weight:500;white-space:nowrap}.n{text-align:right;font-variant-numeric:tabular-nums}
+td small{color:var(--dim);display:block}.agente{color:var(--red);font-weight:600}.escáner{color:var(--honey)}
+#ev td{font-family:Consolas,monospace;font-size:13px;word-break:break-all}#ev td:first-child{white-space:nowrap;color:var(--dim)}
+.canary td{color:var(--red)}.marcado td{color:var(--honey)}.empty{padding:22px;color:var(--dim)}
+</style></head><body><main>
+<header><h1>honeyAI</h1><span id="sub">Conectando…</span></header>
+<section class="hero">
+<div><div class="big" id="tok">0</div><p>tokens servidos en señuelos (estimados, una sola lectura)</p></div>
+<div class="stat"><b id="usd">0</b><p>coste mínimo para el atacante</p></div>
+<div class="stat"><b id="ag">0</b><p>agentes confirmados</p></div>
+<div class="stat"><b id="tr">0</b><p>clientes marcados</p></div>
+<div class="stat"><b id="ca">0</b><p>usos de canary</p></div>
+</section>
+<h2>Atacantes</h2><div class="scroll" id="cl"></div>
+<h2>Actividad</h2><div class="scroll" id="ev"></div>
+</main><script>
+const $=id=>document.getElementById(id),nf=new Intl.NumberFormat('es-ES');
+// Todo lo que viene del atacante entra como texto, nunca como HTML.
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const dur=ms=>ms<1000?'–':ms<60000?Math.round(ms/1000)+' s':Math.round(ms/60000)+' min';
+function table(heads,rows,empty){if(!rows.length)return el('div',empty,'empty');const t=el('table'),h=el('tr');heads.forEach(x=>h.append(el('th',x[0],x[1])));t.append(h,...rows);return t}
+async function tick(){try{
+const s=await(await fetch('/api/state')).json(),t=s.totals;
+$('sub').textContent=`Protege ${s.upstream}, modo ${s.mode}, ${nf.format(t.requests)} peticiones`;
+$('tok').textContent=nf.format(t.tokens);$('usd').textContent='$'+(t.tokens/1e6*s.usdPerMTok).toFixed(2);
+$('ag').textContent=t.agents;$('tr').textContent=t.trapped;$('ca').textContent=nf.format(t.canaryHits);
+$('cl').replaceChildren(table([['Origen'],['Tipo'],['Por qué'],['Nivel','n'],['Señuelos','n'],['Tokens','n'],['Retenido','n']],s.clients.map(c=>{const r=el('tr'),o=el('td',c.ip);o.append(el('small',c.id+(c.linked.length?', mismo operador que '+c.linked.join(', '):'')));r.append(o,el('td',c.kind,c.kind),el('td',c.reasons.join(', ')),el('td',c.depth,'n'),el('td',nf.format(c.decoys),'n'),el('td',nf.format(c.tokens),'n'),el('td',dur(c.heldMs),'n'));return r}),'Nadie ha caído todavía.'));
+$('ev').replaceChildren(table([['Hora'],['Evento'],['Origen'],['Detalle']],s.events.map(e=>{const r=el('tr',null,e.type);r.append(el('td',new Date(e.t).toLocaleTimeString('es-ES')),el('td',e.type),el('td',e.ip),el('td',e.detail));return r}),'Sin actividad sospechosa.'));
+}catch{$('sub').textContent='Sin conexión con honeyAI. Reintentando…'}setTimeout(tick,1000)}tick();
+</script></body></html>

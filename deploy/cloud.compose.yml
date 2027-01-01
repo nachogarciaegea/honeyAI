@@ -1,0 +1,21 @@
+# Nube honeyAI con HTTPS automático. En deploy/.env:  DOMAIN=panel.tudominio.com
+#   docker compose -f deploy/cloud.compose.yml up -d --build
+# La primera cuenta que se registre será la tuya y después el registro se cierra. SIGNUP=open lo deja abierto.
+services:
+  cloud:
+    build: { context: .., dockerfile: deploy/cloud.Dockerfile }
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?define DOMAIN}
+      SIGNUP: ${SIGNUP:-first}
+      TRUST_PROXY: 1
+    volumes: [data:/app/data]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to cloud:7400
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+volumes:
+  data:
+  caddy:

@@ -1,0 +1,74 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { matrix: { node: [22, 24] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "${{ matrix.node }}" }
+      - run: npm test
+      - run: npm run demo -- --fast
+      - run: npm run audit
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Instalador en un servidor con systemd
+        run: |
+          test -e /usr/local/bin/node || sudo ln -s "$(command -v node)" /usr/local/bin/node
+          node demo/site.js &
+          sleep 1
+          sudo env PATH=/usr/local/bin:$PATH bash deploy/install.sh http://127.0.0.1:3000
+          curl -sf http://127.0.0.1:8080/ | grep -q "La Colmena"
+          curl -sf http://127.0.0.1:8080/.env | grep -q CLIENT_SECRET
+          curl -sf http://127.0.0.1:7340/ -o /dev/null
+          A=$(curl -sf http://127.0.0.1:8080/.env | md5sum)
+          sudo env PATH=/usr/local/bin:$PATH bash deploy/install.sh
+          test "$A" = "$(curl -sf http://127.0.0.1:8080/.env | md5sum)"
+          sudo bash deploy/install.sh --uninstall
+          ! curl -s -m 2 http://127.0.0.1:8080/ -o /dev/null
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm run test:worker
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Construir imágenes
+        run: |
+          docker build -t honey-cloud -f deploy/cloud.Dockerfile . &
+          docker build -t honey-agent -f deploy/agent.Dockerfile . &
+          wait -n && wait -n
+          DOMAIN=panel.example.com docker compose -f deploy/cloud.compose.yml config -q
+          UPSTREAM=http://x ADMIN_TOKEN=x docker compose -f deploy/agent.compose.yml config -q
+      - name: Nube, agente instalado desde ella y ataque
+        run: |
+          C=http://127.0.0.1:7400
+          docker run -d --network host --name cloud -e HOST=127.0.0.1 -e PUBLIC_URL=$C honey-cloud
+          node demo/site.js & 
+          for i in $(seq 30); do curl -sf $C/healthz && break; sleep 1; done
+          api() { curl -sf -b jar -c jar -H "origin: $C" -H 'content-type: application/json' "$@"; }
+          api $C/api/signup -d "{\"email\":\"ci@example.com\",\"password\":\"$(openssl rand -hex 12)\"}"
+          KEY=$(api $C/api/sites -d '{"name":"CI","domain":"ci.example.com"}' | jq -r .key)
+          docker run -d --network host --name honeyai -v honeyai:/data -w /data -e HONEYAI_KEY=$KEY -e HONEYAI_CLOUD=$C -e DATA_DIR=/data node:24-alpine npx -y $C/agent.tgz http://127.0.0.1:3000
+          docker run -d --network host --name solo -e UPSTREAM=http://127.0.0.1:3000 -e PORT=8090 -e ADMIN_PORT=7390 honey-agent
+          for p in 8080 8090; do
+            for i in $(seq 40); do curl -sf -o /dev/null http://127.0.0.1:$p/ && break; sleep 1; done
+            curl -sf http://127.0.0.1:$p/ | grep -q "La Colmena"
+            curl -sf http://127.0.0.1:$p/.env | grep -q CLIENT_SECRET
+          done
+          for i in $(seq 20); do api $C/api/sites | jq -e '.sites[0].day.decoys > 0' && exit 0; sleep 1; done
+          docker logs honeyai; exit 1

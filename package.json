@@ -1,0 +1,31 @@
+{
+  "name": "honeyai",
+  "version": "0.3.0",
+  "description": "Puts an endless decoy maze in front of any website, for AI pentest agents",
+  "license": "Apache-2.0",
+  "repository": "github:nachogarciaegea/honeyAI",
+  "keywords": ["honeypot", "deception", "canary", "ai-agents", "pentest", "blue-team", "waf", "tarpit", "mcp"],
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "honeyai": "src/index.js"
+  },
+  "exports": {
+    ".": "./src/middleware.js",
+    "./worker": "./src/worker.js"
+  },
+  "files": ["src"],
+  "scripts": {
+    "start": "node src/index.js",
+    "cloud": "node cloud/index.js",
+    "demo": "node demo/run.js",
+    "demo:saas": "node demo/saas.js",
+    "test": "node --test test/*.test.js",
+    "audit": "node scripts/audit.js",
+    "test:worker": "node scripts/worker-check.js",
+    "bench": "node scripts/bench.js"
+  }
+}

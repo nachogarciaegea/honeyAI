@@ -1,0 +1,9 @@
+data/
+node_modules/
+config.json
+.env
+.dev.vars
+.wrangler/
+*.db
+*.db-*
+.claude/

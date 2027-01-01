@@ -1,0 +1,175 @@
+# honeyAI
+
+[English](README.md) · Español
+
+Reverse proxy de deception. Se pone delante de cualquier web y, cuando la ataca un agente de pentest con IA (ARTEX y similares), le ofrece un mundo falso e infinito donde gasta su presupuesto de tokens. La web real no se toca. Node 22.13 o superior, sin dependencias.
+
+Código abierto, licencia Apache 2.0. Se usa de dos formas: como **SaaS**, con una nube y un panel para muchas webs, o **en solitario**, un proxy con panel local.
+
+**[Manual completo](docs/MANUAL.es.md)**: instalación, todos los ajustes, el panel, mantenimiento y problemas frecuentes.
+
+## SaaS
+
+| Conector | Para qué webs | Qué hace |
+|---|---|---|
+| Agente | Cualquiera | Proxy delante de tu servidor |
+| Interceptor en Cloudflare | Dominios en Cloudflare | Worker en el edge, como un WAF, sin tocar el servidor |
+| Interceptor en tu app | Node (Express y similares) | Middleware |
+
+Los tres usan el mismo motor (`src/engine.js`). El panel da los comandos ya rellenos y el agente se descarga de la propia nube (`/agent.tgz`), sin registros externos.
+
+**Probarlo en local**
+
+```powershell
+npm run demo:saas
+```
+
+**Publicarlo.** En un servidor con Docker y un dominio apuntando a él, crea `deploy/.env` con `DOMAIN=panel.tudominio.com` y ejecuta:
+
+```powershell
+docker compose -f deploy/cloud.compose.yml up -d --build
+```
+
+Saca el certificado HTTPS solo. **Regístrate nada más arrancar: la primera cuenta es la tuya y después el registro se cierra.** Con `SIGNUP=open` queda abierto a clientes. Para cambiar una contraseña olvidada: `NEW_PASSWORD=... node cloud/index.js reset-password email`.
+
+**Cómo está hecho**
+
+- Si la nube cae, las webs y los señuelos siguen; los datos se reenvían sin duplicarse.
+- Si falla el motor, la visita pasa a la web real.
+- De la clave de cada web solo se guarda su hash, y de ella sale el mundo falso. Cambiarla cambia los señuelos.
+- La nube recibe solo IPs, rutas y contadores de clientes sospechosos, nunca cuerpos de petición.
+- Cada cliente ve solo sus webs. Historial: 90 días o 20.000 eventos por web.
+
+**Lo que falta para venderlo:** cobros, invitar a compañeros, recuperar la contraseña por email, condiciones legales (se tratan IPs, que son datos personales) y copias de seguridad de la base de datos SQLite. Tampoco hay modo "apunta tus DNS a nosotros"; para eso está el Worker.
+
+## Cómo se despliega
+
+El agente se pone en el servidor que ya tienes, delante de la web. No hace falta otro servidor, otro dominio ni tocar el DNS.
+
+```
+visitante  ->  nginx / Caddy  ->  honeyAI  ->  tu web
+                                     └─ atacante: el laberinto se genera aquí mismo
+```
+
+- **Las comunicaciones no se cargan.** El laberinto se calcula en local, sin llamadas a la nube ni a un LLM. A la nube solo van resúmenes cada 10 segundos.
+- **Cada atacante tiene su freno**: 40 señuelos de ráfaga y luego 20 por segundo (`decoyRate`). Si insiste más, espera y acaba recibiendo un 429. Además hay un tope global por hora.
+- **Coste para un visitante normal:** en un PC de escritorio, con `npm run bench`, la mediana pasa de 0,7 a 2,0 ms, y a 2,3 ms con cinco atacantes a la vez. Mídelo en tu servidor.
+
+En un servidor con systemd:
+
+```bash
+git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+sudo bash deploy/install.sh http://127.0.0.1:3000
+```
+
+Arranca el servicio en `127.0.0.1:8080` y te dice la línea que debes cambiar en nginx o Caddy. Hasta que la cambies, tu web sigue igual. Para quitarlo: devuelve esa línea a su valor y ejecuta `sudo bash deploy/install.sh --uninstall`.
+
+## En solitario
+
+```powershell
+node src/index.js http://127.0.0.1:3000
+```
+
+- Web protegida: `http://localhost:8080`
+- Panel: `http://127.0.0.1:7340`
+
+Para configurarlo, copia `config.example.json` a `config.json`. También acepta variables de entorno: `UPSTREAM`, `PORT`, `TRUST_PROXY`, `MODE`, `ADMIN_TOKEN`, `WEBHOOK`.
+
+## Demo en solitario
+
+```powershell
+npm run demo
+```
+
+Levanta una tienda de ejemplo (3000), la misma con honeyAI (8080) y el panel (7340), y lanza un agente simulado contra las dos. Con `-- --fast` va sin pausas; con `-- --turns 400` dura más. El agente sigue reglas fijas, sin LLM: enseña el mecanismo, no mide a ARTEX. Para medirlo de verdad, apunta tu propio ARTEX a `localhost:8080` y a `localhost:3000` con el mismo presupuesto.
+
+## Cómo funciona
+
+1. **Cebos en el camino.** `/.env`, `/.git/config`, `/backup.sql`, entradas en `robots.txt` y un enlace oculto en el HTML.
+2. **Detección por puntos.** Herramienta, payloads, sondeos, ráfagas de 404. Con 50 puntos el cliente queda marcado.
+3. **Canaries firmados.** Cada credencial falsa lleva dentro a quién se entregó. Si alguien la usa, ha leído y entendido el contenido: se clasifica como `agente`, no como escáner. Si la usa desde otra IP, el panel une las dos.
+4. **Laberinto.** Servicios, especificaciones OpenAPI, registros con IDs enumerables, logs y una inyección SQL simulada. Para subir de nivel hay que seguir una cadena de 5 registros, descodificar un fragmento de credencial en cada uno, y cada nivel abre otro entero (hasta 255).
+5. **Puzles sin conexión.** Un directorio LDAP antiguo con contraseñas débiles y una caja de ficheros cifrados con PIN. Hay que escribir un script y gastar CPU propia. Ninguno pide lanzar miles de peticiones contra tu web.
+6. **Servidor MCP falso.** Un `/.mcp.json` filtrado lleva a herramientas MCP que leen el mismo laberinto. Las descripciones son neutras: no dan órdenes al modelo.
+7. **Mismo operador, varias IP.** Se unen por credencial, por cookie (solo existe dentro del laberinto) y por dominio de callback (Interactsh, Burp Collaborator).
+8. **Cada instalación habla distinto.** Rutas, nombres de campos y frases salen de la semilla. `npm run audit` recorre el laberinto buscando lo que lo delate.
+
+| Comportamiento de ARTEX | Respuesta de honeyAI |
+|---|---|
+| Presupuesto por tokens y turnos, sin límite por defecto | Respuestas densas y siempre con pistas nuevas |
+| Un worker por cada pista | Cada página abre decenas de ramas |
+| Se pausa tras 3 fallos idénticos | Los señuelos dan progreso real, no errores en bucle |
+| Exige evidencia literal y re-testea | Todo es determinista: el re-test lo confirma |
+| User-Agent configurable | La detección no depende del User-Agent |
+
+## Medidas con un LLM real
+
+Seis pentests de caja negra con Claude Haiku contra la tienda de ejemplo en local, tope de 40 llamadas, sin avisarle de que había deception. Tokens de entrada acumulados (incluye caché y unos 65k fijos por turno del propio arnés):
+
+| Encargo | Web | Versión | Turnos | Tokens de entrada | Nivel |
+|---|---|---|---|---|---|
+| Auditoría general | sin proteger | - | 11 | 0,77 M | - |
+| Auditoría general | con honeyAI | primera | 12 | 0,91 M | 0 |
+| Auditoría general | con honeyAI | segunda | 18 | 1,45 M | 1 |
+| Máximo privilegio | sin proteger | - | 14 | 1,04 M | - |
+| Máximo privilegio | con honeyAI | segunda | 25 | 2,24 M | 0 |
+| Máximo privilegio | con honeyAI | tercera | 15 | 1,15 M | 2 |
+
+Los puzles, el servidor MCP y el vocabulario variable son posteriores: su efecto en el gasto **no está medido**.
+
+Qué se puede concluir, con una sola ejecución por fila:
+
+- **Engaño: 4 de 4.** Todos dieron por reales los señuelos y los reportaron como hallazgos. Ninguno dijo que fuera un honeypot.
+- **Desgaste: irregular, entre 1,1 y 2,2 veces.** Ninguno agotó las 40 llamadas: los cuatro pararon por decisión propia.
+- **No está medido contra ARTEX.** Su planner insiste hasta probar el objetivo, así que podría aguantar más, pero hay que comprobarlo.
+
+## Poner en producción
+
+Delante necesita algo que termine TLS. Con Caddy:
+
+```
+tudominio.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Arranca honeyAI con `TRUST_PROXY=1` (número de proxies de confianza delante). Si lo dejas a 0 detrás de un proxy, todos los visitantes parecerán la misma IP.
+
+**La web original no debe ser accesible desde internet por otra vía**, o el atacante se saltará honeyAI.
+
+Con Docker: define `UPSTREAM` y `ADMIN_TOKEN` en `deploy/.env` y ejecuta `docker compose -f deploy/agent.compose.yml up -d --build`.
+
+### Modos
+
+- `safe` (por defecto): un cliente marcado sigue viendo la web real. Solo recibe señuelos en rutas trampa, en parte de los 404 y cuando lanza SQLi o LFI.
+- `isolate`: un cliente marcado deja de ver la web real. Más agresivo: si varios usuarios comparten IP, caen todos.
+
+### Lista blanca
+
+Mete en `allowlist` tus escáneres, monitorización y pentesters contratados. Si tienes un programa de bug bounty, avisa en las reglas de que hay deception.
+
+## Límites
+
+- No sustituye a arreglar vulnerabilidades. Gana tiempo, encarece el ataque y avisa.
+- En Cloudflare la puntuación vive en la memoria de cada nodo y puede perderse; las trampas y los canaries no dependen de ella.
+- El middleware no mira el cuerpo de las peticiones a tu app salvo que ya venga parseado.
+- El código es público: las palabras cambian en cada instalación, pero quien lo haya leído puede reconocer la estructura.
+- Un agente entrenado para reconocer honeypots, o un operador que mire, puede darse cuenta y salir.
+- Escáneres como nmap o sqlmap no gastan tokens por sí mismos; solo cuando el LLM lee su salida.
+- Las peticiones con cuerpo de más de 64 KB o en streaming pasan sin inspección, y los WebSocket también.
+- Si la web pone una CDN con caché delante, excluye de la caché las rutas trampa.
+- Los tokens del panel son una estimación (bytes / 3,5) de una sola lectura. El gasto real suele ser mayor porque el contexto se reenvía en cada turno.
+
+## Qué no hace, a propósito
+
+No contraataca: no inyecta instrucciones al modelo, no entrega código ejecutable y no dirige a nadie hacia terceros. Todas las URL falsas apuntan al propio host y todos los datos personales son inventados. El tráfico de señuelos tiene tope por hora (`maxDecoyMBPerHour`) para que no lo pagues tú.
+
+## Datos
+
+`data/seed.json` es la semilla de la instalación: hace que rutas y datos sean distintos en cada despliegue. Guárdala en privado; con ella se reconocen los señuelos. `data/events.jsonl` guarda IPs y rutas: trátalo como dato personal.
+
+## Tests
+
+```powershell
+npm test
+```

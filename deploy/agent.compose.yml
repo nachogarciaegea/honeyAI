@@ -1,0 +1,18 @@
+# Agente en solitario, sin nube. UPSTREAM y ADMIN_TOKEN van en deploy/.env
+services:
+  honeyai:
+    build: { context: .., dockerfile: deploy/agent.Dockerfile }
+    restart: unless-stopped
+    environment:
+      UPSTREAM: ${UPSTREAM:?define UPSTREAM, p. ej. http://host.docker.internal:3000}
+      ADMIN_HOST: 0.0.0.0
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?define ADMIN_TOKEN}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      MODE: ${MODE:-safe}
+    ports:
+      - "127.0.0.1:8080:8080"   # delante va tu terminador TLS (Caddy, nginx, cloudflared)
+      - "127.0.0.1:7340:7340"   # panel: nunca a internet
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [honeyai-data:/app/data]
+volumes:
+  honeyai-data:

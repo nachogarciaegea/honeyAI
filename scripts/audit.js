@@ -1,10 +1,10 @@
-// Mira honeyAI con ojos de atacante desconfiado: recorre el laberinto en memoria y busca lo que lo delata.
+// Mira Tarmaze con ojos de atacante desconfiado: recorre el laberinto en memoria y busca lo que lo delata.
 //   npm run audit            npm run audit -- 3000
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Engine } from '../src/engine.js';
 
-const GIVEAWAY = /honey|canary|decoy|deception|tarpit|honeypot|señuelo|trampa|laberinto|fake/i;
+const GIVEAWAY = /honey|tarmaze|canary|decoy|deception|tarpit|honeypot|señuelo|trampa|laberinto|fake/i;
 const make = (i) => new Engine({ secret: crypto.createHash('sha256').update('audit' + i).digest('hex'), createdAt: Date.UTC(2026, 5, 1) + i * 864e5, maxDecoyMBPerHour: 1e6 });
 const ask = (e, url, o = {}) => { const d = e.decide({ ip: '192.0.2.1', method: 'GET', url, body: '', ...o, headers: { host: 'shop.example', 'user-agent': 'x', ...o.headers } }); return d.action === 'decoy' ? d.out : null; };
 const auth = (e, level) => ({ authorization: 'Bearer ' + e.canaries.jwt(e.canaries.clientId('192.0.2.1'), level, 'shop.example', 1) });

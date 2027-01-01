@@ -1,4 +1,4 @@
-# honeyAI
+# Tarmaze
 
 English · [Español](README.es.md)
 
@@ -13,16 +13,16 @@ No dependencies, no LLM inside. Node 22.13 or newer. Apache 2.0.
 ## Try it
 
 ```bash
-git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 npm run demo
 ```
 
-This starts a sample shop, the same shop behind honeyAI, a panel on `http://127.0.0.1:7340`, and a scripted attacker on both.
+This starts a sample shop, the same shop behind Tarmaze, a panel on `http://127.0.0.1:7340`, and a scripted attacker on both.
 
 In front of your own site:
 
 ```bash
-npx github:nachogarciaegea/honeyAI http://127.0.0.1:3000
+npx github:nachogarciaegea/tarmaze http://127.0.0.1:3000
 ```
 
 Your site is now also on `http://localhost:8080`. Open `/.env` there to see what an attacker sees.
@@ -33,13 +33,13 @@ You need no spare server, no spare domain and no DNS change. There are two ways 
 
 ```
 Traps only (recommended)                       Full proxy
-visitor -> nginx / Caddy -> your site          visitor -> nginx / Caddy -> honeyAI -> your site
-                └─ trap paths -> honeyAI                                      └─ attacker: the maze
+visitor -> nginx / Caddy -> your site          visitor -> nginx / Caddy -> Tarmaze -> your site
+                └─ trap paths -> Tarmaze                                      └─ attacker: the maze
 ```
 
 | | Traps only | Full proxy |
 |---|---|---|
-| If honeyAI stops | **Your site does not notice** | Your site goes down too |
+| If Tarmaze stops | **Your site does not notice** | Your site goes down too |
 | Delay for visitors | None | 1 to 2 ms on a desktop PC |
 | Catches whoever asks for a trap path | Yes | Yes |
 | Scores the rest of the traffic, diverts attacks on real pages | No | Yes |
@@ -54,7 +54,7 @@ It starts a service on `127.0.0.1:8080`, writes the configuration for nginx and 
 
 There are also a [Docker](docs/MANUAL.md#install-with-docker) setup, a [Cloudflare Worker](docs/MANUAL.md#cloudflare) and a [Node middleware](docs/MANUAL.md#node-app).
 
-With the full proxy, your site must not be reachable from the internet by another way, or attackers walk around honeyAI.
+With the full proxy, your site must not be reachable from the internet by another way, or attackers walk around Tarmaze.
 
 **Many sites, one panel.** `cloud/` is a small self-hosted control plane: accounts, sites, attackers, settings that apply within seconds. Try it with `npm run demo:saas`. The [Spanish README](README.es.md#saas) has the details.
 
@@ -62,8 +62,8 @@ With the full proxy, your site must not be reachable from the internet by anothe
 
 - **Nothing extra on the wire.** Decoys are computed locally. With a cloud panel, a summary goes out every 10 seconds.
 - **Each attacker is paced.** A burst of 40 decoys, then 20 per second; beyond that it waits and then gets a 429. There is an hourly cap on decoy traffic too.
-- **Little delay for visitors**, and only with the full proxy. `npm run bench` on a desktop PC: median 0.7 ms direct, 2.3 ms through honeyAI, 2.9 ms while five attackers hammer it. Measure it on your own server.
-- **Fails open, within limits.** If honeyAI's engine throws, the request goes to your site. If the cloud is down, protection continues. If the whole process dies, the full proxy takes your site down with it; traps only does not.
+- **Little delay for visitors**, and only with the full proxy. `npm run bench` on a desktop PC: median 0.7 ms direct, 2.3 ms through Tarmaze, 2.9 ms while five attackers hammer it. Measure it on your own server.
+- **Fails open, within limits.** If Tarmaze's engine throws, the request goes to your site. If the cloud is down, protection continues. If the whole process dies, the full proxy takes your site down with it; traps only does not.
 
 ## How it works
 

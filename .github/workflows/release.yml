@@ -1,4 +1,4 @@
-# Tag v1.2.3 -> images ghcr.io/<owner>/honeyai and honeyai-cloud, plus a GitHub release.
+# Tag v1.2.3 -> images ghcr.io/<owner>/tarmaze and tarmaze-cloud, plus a GitHub release.
 name: Release
 on: { push: { tags: ["v*"] } }
 permissions: { contents: write, packages: write }
@@ -27,7 +27,7 @@ jobs:
       - name: Build and push
         run: |
           O=$(echo "$GITHUB_REPOSITORY_OWNER" | tr A-Z a-z) V=${GITHUB_REF_NAME#v}
-          for x in agent:honeyai cloud:honeyai-cloud; do
+          for x in agent:tarmaze cloud:tarmaze-cloud; do
             docker buildx build --platform linux/amd64,linux/arm64 --provenance=mode=max --sbom=true --push -f deploy/${x%%:*}.Dockerfile \
               --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
               -t ghcr.io/$O/${x##*:}:$V -t ghcr.io/$O/${x##*:}:latest .

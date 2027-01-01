@@ -1,9 +1,9 @@
 {
-  "name": "honeyai",
-  "version": "0.3.1",
+  "name": "tarmaze",
+  "version": "0.4.0",
   "description": "Puts an endless decoy maze in front of any website, for AI pentest agents",
   "license": "Apache-2.0",
-  "repository": "github:nachogarciaegea/honeyAI",
+  "repository": "github:nachogarciaegea/tarmaze",
   "keywords": ["honeypot", "deception", "canary", "ai-agents", "pentest", "blue-team", "waf", "tarpit", "mcp"],
   "type": "module",
   "private": true,
@@ -11,7 +11,7 @@
     "node": ">=22.13"
   },
   "bin": {
-    "honeyai": "src/index.js"
+    "tarmaze": "src/index.js"
   },
   "exports": {
     ".": "./src/middleware.js",

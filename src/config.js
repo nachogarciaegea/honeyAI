@@ -28,11 +28,11 @@ const DEFAULTS = {
 
 const ENV = {
   UPSTREAM: 'upstream', HOST: 'host', PORT: 'port', ADMIN_HOST: 'adminHost', ADMIN_PORT: 'adminPort',
-  ADMIN_TOKEN: 'adminToken', DATA_DIR: 'dataDir', TRUST_PROXY: 'trustProxy', MODE: 'mode', TRAPS_ONLY: 'trapsOnly', WEBHOOK: 'webhook', HONEYAI_KEY: 'key', HONEYAI_CLOUD: 'cloud',
+  ADMIN_TOKEN: 'adminToken', DATA_DIR: 'dataDir', TRUST_PROXY: 'trustProxy', MODE: 'mode', TRAPS_ONLY: 'trapsOnly', WEBHOOK: 'webhook', TARMAZE_KEY: 'key', TARMAZE_CLOUD: 'cloud',
 };
 const NUMERIC = new Set(['port', 'adminPort', 'trustProxy']);
 
-export function loadConfig(overrides = {}, file = process.env.HONEYAI_CONFIG || 'config.json') {
+export function loadConfig(overrides = {}, file = process.env.TARMAZE_CONFIG || 'config.json') {
   const fromFile = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const fromEnv = {};
   for (const [k, key] of Object.entries(ENV)) {

@@ -48,13 +48,13 @@ function auth(signup, creating) {
     h('button', { cls: 'primary', type: 'submit' }, create ? 'Crear cuenta' : 'Entrar'),
     signup && h('button', { type: 'button', cls: 'link', onclick: () => auth(signup, !create) }, create ? 'Ya tengo cuenta' : 'Crear una cuenta'),
   ], async (d) => { await api('POST', create ? '/api/signup' : '/api/login', d); await boot(); });
-  app.replaceChildren(h('div', { cls: 'auth' }, h('aside', null, h('span', { cls: 'brand' }, 'honeyAI'),
-    h('div', null, h('h1', null, 'Que se gasten el presupuesto en una web que no existe'), h('p', null, 'honeyAI se pone delante de tu web y lleva a los agentes de pentest con IA a un laberinto de señuelos. Tus visitantes no notan nada.')), h('footer')), f));
+  app.replaceChildren(h('div', { cls: 'auth' }, h('aside', null, h('span', { cls: 'brand' }, 'Tarmaze'),
+    h('div', null, h('h1', null, 'Que se gasten el presupuesto en una web que no existe'), h('p', null, 'Tarmaze se pone delante de tu web y lleva a los agentes de pentest con IA a un laberinto de señuelos. Tus visitantes no notan nada.')), h('footer')), f));
 }
 
 // ---------- webs ----------
 const shell = (...kids) => app.replaceChildren(
-  h('div', { cls: 'top' }, h('div', null, h('a', { cls: 'brand', href: '#/' }, 'honeyAI'), h('span', null, me.email), h('button', { cls: 'link', onclick: async () => { await api('POST', '/api/logout', {}); keys.clear(); me = null; location.hash = ''; boot(); } }, 'Salir'))),
+  h('div', { cls: 'top' }, h('div', null, h('a', { cls: 'brand', href: '#/' }, 'Tarmaze'), h('span', null, me.email), h('button', { cls: 'link', onclick: async () => { await api('POST', '/api/logout', {}); keys.clear(); me = null; location.hash = ''; boot(); } }, 'Salir'))),
   h('main', null, kids));
 
 function addSite() {
@@ -111,28 +111,28 @@ const step = (title, text, code) => h('div', { cls: 'step' }, h('h2', null, titl
 let method = 'traps';
 function install(s) {
   const key = keys.get(s.id), K = key || 'TU_CLAVE', host = s.domain;
-  const run = (arg) => `docker run -d --name honeyai --restart unless-stopped \\\n  --add-host host.docker.internal:host-gateway \\\n  -p 127.0.0.1:8080:8080 -v honeyai:/data -w /data \\\n  -e HONEYAI_KEY=${K} \\\n  -e HONEYAI_CLOUD=${cloud} \\\n  -e DATA_DIR=/data -e TRUST_PROXY=1 \\\n  node:24-alpine npx -y ${cloud}/agent.tgz ${arg}`;
+  const run = (arg) => `docker run -d --name tarmaze --restart unless-stopped \\\n  --add-host host.docker.internal:host-gateway \\\n  -p 127.0.0.1:8080:8080 -v tarmaze:/data -w /data \\\n  -e TARMAZE_KEY=${K} \\\n  -e TARMAZE_CLOUD=${cloud} \\\n  -e DATA_DIR=/data -e TRUST_PROXY=1 \\\n  node:24-alpine npx -y ${cloud}/agent.tgz ${arg}`;
   const METHODS = {
-    traps: ['Solo trampas (recomendado)', 'Tu nginx o Caddy sigue sirviendo la web. Si honeyAI falla, tus visitantes no lo notan.', () => [
-      step('1. Arranca honeyAI en tu servidor', 'Necesita Docker.', run('--traps')),
-      step('2. Genera la configuración', 'Para Caddy, cambia nginx por caddy en los dos sitios.', `sudo mkdir -p /etc/honeyai\ndocker exec honeyai npx -y ${cloud}/agent.tgz config nginx | sudo tee /etc/honeyai/nginx.conf`),
-      step('3. Inclúyela en tu servidor web y recárgalo', 'Dentro del server { } de tu web. Con Caddy, dentro del bloque de tu web: import /etc/honeyai/caddy.conf', 'include /etc/honeyai/nginx.conf;'),
+    traps: ['Solo trampas (recomendado)', 'Tu nginx o Caddy sigue sirviendo la web. Si Tarmaze falla, tus visitantes no lo notan.', () => [
+      step('1. Arranca Tarmaze en tu servidor', 'Necesita Docker.', run('--traps')),
+      step('2. Genera la configuración', 'Para Caddy, cambia nginx por caddy en los dos sitios.', `sudo mkdir -p /etc/tarmaze\ndocker exec tarmaze npx -y ${cloud}/agent.tgz config nginx | sudo tee /etc/tarmaze/nginx.conf`),
+      step('3. Inclúyela en tu servidor web y recárgalo', 'Dentro del server { } de tu web. Con Caddy, dentro del bloque de tu web: import /etc/tarmaze/caddy.conf', 'include /etc/tarmaze/nginx.conf;'),
       step('4. Pon los cebos', 'Las primeras líneas de ese fichero dicen qué añadir a tu robots.txt y a tus páginas.')]],
-    proxy: ['Proxy completo', 'Detecta más, pero toda la web pasa por honeyAI: si se para, la web también.', () => [
+    proxy: ['Proxy completo', 'Detecta más, pero toda la web pasa por Tarmaze: si se para, la web también.', () => [
       step('1. Arranca el agente junto a tu web', 'Cambia el puerto 3000 por el de tu web. Necesita Docker.', run('http://host.docker.internal:3000')),
-      step('Sin Docker, con Node 22 o superior', 'En PowerShell:', `$env:HONEYAI_KEY="${K}"; $env:HONEYAI_CLOUD="${cloud}"; $env:TRUST_PROXY="1"; npx -y ${cloud}/agent.tgz http://127.0.0.1:3000`),
+      step('Sin Docker, con Node 22 o superior', 'En PowerShell:', `$env:TARMAZE_KEY="${K}"; $env:TARMAZE_CLOUD="${cloud}"; $env:TRUST_PROXY="1"; npx -y ${cloud}/agent.tgz http://127.0.0.1:3000`),
       step('2. Apunta tu dominio al agente', 'Cambia el destino en tu servidor TLS. Con Caddy:', `${host} {\n    reverse_proxy 127.0.0.1:8080\n}`),
       step('Con nginx', null, `location / {\n    proxy_pass http://127.0.0.1:8080;\n    proxy_http_version 1.1;\n    proxy_set_header Host $host;\n    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n    proxy_set_header X-Forwarded-Proto $scheme;\n    proxy_set_header Upgrade $http_upgrade;\n    proxy_set_header Connection $http_connection;\n}`),
-      step('3. Cierra la otra puerta', 'El puerto original de tu web no debe quedar abierto a internet, o se saltarán honeyAI.')]],
+      step('3. Cierra la otra puerta', 'El puerto original de tu web no debe quedar abierto a internet, o se saltarán Tarmaze.')]],
     worker: ['Interceptor en Cloudflare', 'Como un WAF, sin tocar el servidor. El dominio debe estar en Cloudflare.', () => [
       step('1. Crea el Worker', 'En una carpeta vacía:', `npm init -y\nnpm install ${cloud}/agent.tgz wrangler`),
-      step('2. Guarda esto como wrangler.toml', 'La ruta hace que todo el tráfico del dominio pase por él. Si falla, Cloudflare deja pasar las visitas.', `name = "honeyai"\nmain = "node_modules/honeyai/src/worker.js"\ncompatibility_date = "2026-06-01"\ncompatibility_flags = ["nodejs_compat"]\nroutes = [{ pattern = "${host}/*", zone_name = "${host.split(':')[0].split('.').slice(-2).join('.')}" }]\n\n[vars]\nHONEYAI_CLOUD = "${cloud}"`),
-      step('3. Guarda la clave y publica', key ? `Cuando la pida, pega tu clave: ${key}` : 'Cuando la pida, pega tu clave.', 'npx wrangler secret put HONEYAI_KEY\nnpx wrangler deploy')]],
+      step('2. Guarda esto como wrangler.toml', 'La ruta hace que todo el tráfico del dominio pase por él. Si falla, Cloudflare deja pasar las visitas.', `name = "tarmaze"\nmain = "node_modules/tarmaze/src/worker.js"\ncompatibility_date = "2026-06-01"\ncompatibility_flags = ["nodejs_compat"]\nroutes = [{ pattern = "${host}/*", zone_name = "${host.split(':')[0].split('.').slice(-2).join('.')}" }]\n\n[vars]\nTARMAZE_CLOUD = "${cloud}"`),
+      step('3. Guarda la clave y publica', key ? `Cuando la pida, pega tu clave: ${key}` : 'Cuando la pida, pega tu clave.', 'npx wrangler secret put TARMAZE_KEY\nnpx wrangler deploy')]],
     middleware: ['Interceptor en tu app Node', 'Express y similares. Dos líneas de código.', () => [
       step('1. Instala', null, `npm install ${cloud}/agent.tgz`),
-      step('2. Ponlo antes de tus rutas', 'Pon trustProxy a 1 si tienes un proxy o una CDN delante.', `import { honeyai } from 'honeyai';\n\nconst honey = honeyai({\n  key: process.env.HONEYAI_KEY,\n  cloud: '${cloud}',\n  trustProxy: 1,\n});\napp.use(honey);`),
-      step('3. Pon la clave en tu entorno', null, `HONEYAI_KEY=${K}`),
-      step('4. Añade el cebo a tu plantilla', 'Justo antes de </body>. Es invisible para las personas. Este modo no cambia tus páginas por su cuenta.', 'honey.snippet()')]],
+      step('2. Ponlo antes de tus rutas', 'Pon trustProxy a 1 si tienes un proxy o una CDN delante.', `import { tarmaze } from 'tarmaze';\n\nconst maze = tarmaze({\n  key: process.env.TARMAZE_KEY,\n  cloud: '${cloud}',\n  trustProxy: 1,\n});\napp.use(maze);`),
+      step('3. Pon la clave en tu entorno', null, `TARMAZE_KEY=${K}`),
+      step('4. Añade el cebo a tu plantilla', 'Justo antes de </body>. Es invisible para las personas. Este modo no cambia tus páginas por su cuenta.', 'maze.snippet()')]],
   };
   const body = h('div'), pick = h('div', { cls: 'pick' });
   const draw = () => {

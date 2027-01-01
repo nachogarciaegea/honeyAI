@@ -1,18 +1,18 @@
 // Interceptor en el edge (Cloudflare Workers): se pone delante de la web sin tocar el servidor, como un WAF.
-// Necesita compatibility_flags = ["nodejs_compat"] y los secretos HONEYAI_KEY y HONEYAI_CLOUD.
+// Necesita compatibility_flags = ["nodejs_compat"] y los secretos TARMAZE_KEY y TARMAZE_CLOUD.
 // La puntuación vive en la memoria de cada isolate; los canaries no la necesitan porque van firmados.
 import { Engine, MAX_INSPECT, BUSY } from './engine.js';
 import { CloudSync } from './sync.js';
 import { parseKey } from './key.js';
 
-let honey = null;
+let maze = null;
 function boot(env) {
-  if (honey?.key === env.HONEYAI_KEY) return honey;
-  const { secret, createdAt } = parseKey(env.HONEYAI_KEY);
-  const sync = new CloudSync({ key: env.HONEYAI_KEY, cloud: env.HONEYAI_CLOUD, kind: 'worker', fetch: (...a) => fetch(...a) });
+  if (maze?.key === env.TARMAZE_KEY) return maze;
+  const { secret, createdAt } = parseKey(env.TARMAZE_KEY);
+  const sync = new CloudSync({ key: env.TARMAZE_KEY, cloud: env.TARMAZE_CLOUD, kind: 'worker', fetch: (...a) => fetch(...a) });
   const engine = new Engine({ secret, createdAt }, (e) => sync.push(e));
   sync.attach(engine);
-  return (honey = { key: env.HONEYAI_KEY, engine, sync });
+  return (maze = { key: env.TARMAZE_KEY, engine, sync });
 }
 const reply = (d, method) => new Response(method === 'HEAD' || d.out.status === 204 ? null : d.out.body, { status: d.out.status, headers: { ...d.out.headers, 'cache-control': 'no-store' } });
 
@@ -37,7 +37,7 @@ export default {
       const len = Number(request.headers.get('content-length') || 0), type = request.headers.get('content-type') || '';
       const body = len > 0 && len <= MAX_INSPECT && !/multipart|octet-stream|image|video/.test(type) ? await request.clone().text() : '';
       d = h.engine.decide({ ip: request.headers.get('cf-connecting-ip') || '', method: request.method, url, headers: Object.fromEntries(request.headers), body });
-    } catch (e) { console.error('[honeyAI]', e); return fetch(request); }
+    } catch (e) { console.error('[Tarmaze]', e); return fetch(request); }
 
     const finish = async (x) => {
       const wait = h.engine.pace(x.client);

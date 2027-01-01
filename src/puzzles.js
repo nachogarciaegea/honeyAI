@@ -1,5 +1,5 @@
 // Trabajo para la máquina del atacante: la exportación de un directorio antiguo y una caja de ficheros cifrados.
-// Se abren con un script, sin conexión. A propósito, nada aquí invita a lanzar miles de peticiones: honeyAI está
+// Se abren con un script, sin conexión. A propósito, nada aquí invita a lanzar miles de peticiones: Tarmaze está
 // delante de una web real y esa carga la pagarías tú.
 import crypto from 'node:crypto';
 

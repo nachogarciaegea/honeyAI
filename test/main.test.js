@@ -8,7 +8,7 @@ import net from 'node:net';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { finalize } from '../src/config.js';
-import { createHoney } from '../src/proxy.js';
+import { createTarmaze } from '../src/proxy.js';
 import { createAdmin } from '../src/admin.js';
 import { createSite } from '../demo/site.js';
 import { runAgent } from '../demo/agent.js';
@@ -19,9 +19,9 @@ import { audit } from '../scripts/audit.js';
 const UA = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0', accept: 'text/html,*/*' };
 const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
 async function setup(t, extra = {}, site = createSite()) {
-  const up = await listen(site), dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'honey-'));
+  const up = await listen(site), dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maze-'));
   const cfg = finalize({ upstream: `http://127.0.0.1:${up}`, dataDir, delayMs: [0, 0], decoyRate: 5000, trustProxy: 1, ...extra });
-  const h = createHoney(cfg), port = await listen(h.server);
+  const h = createTarmaze(cfg), port = await listen(h.server);
   t.after(() => { h.server.closeAllConnections(); h.server.close(); site.closeAllConnections(); site.close(); });
   const get = (p, ip = '198.18.0.1', o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: 'manual', ...o, headers: { ...UA, 'x-forwarded-for': ip, ...o.headers } });
   return { ...h, cfg, port, up, get };
@@ -187,7 +187,7 @@ test('panel: rechaza otros Host, exige token fuera de localhost', async (t) => {
   assert.throws(() => finalize({ upstream: 'http://x', dataDir: h.cfg.dataDir, adminHost: '0.0.0.0' }), /ADMIN_TOKEN/);
 });
 
-test('agente simulado: acaba pronto sin honeyAI y no acaba con honeyAI', async (t) => {
+test('agente simulado: acaba pronto sin Tarmaze y no acaba con Tarmaze', async (t) => {
   const h = await setup(t, { trustProxy: 0 });
   const a = await runAgent(`http://127.0.0.1:${h.up}`), b = await runAgent(`http://127.0.0.1:${h.port}`, { swap: h.world.swap });
   assert.equal(a.finished, true); assert.equal(b.finished, false);

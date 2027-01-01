@@ -17,7 +17,7 @@ export function openSession(db, userId) {
   return tok;
 }
 export const readSession = (db, tok) => tok && db.get(`SELECT u.id, u.email, u.org_id, o.name AS org, o.max_sites FROM sessions s JOIN users u ON u.id = s.user_id JOIN orgs o ON o.id = u.org_id WHERE s.hash = ? AND s.expires_at > ?`, sha(tok), Date.now());
-export const cookie = (tok, secure) => `honey_session=${tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${tok ? DAYS * 86400 : 0}${secure ? '; Secure' : ''}`;
+export const cookie = (tok, secure) => `tarmaze_session=${tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${tok ? DAYS * 86400 : 0}${secure ? '; Secure' : ''}`;
 
 /** Límite simple en memoria: `max` intentos por ventana. */
 export class Limiter {

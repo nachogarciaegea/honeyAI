@@ -1,4 +1,4 @@
-// ¿Cuánto nota honeyAI un visitante normal? Mide la web directa, con honeyAI, y con honeyAI mientras la atacan.
+// ¿Cuánto nota Tarmaze un visitante normal? Mide la web directa, con Tarmaze, y con Tarmaze mientras la atacan.
 //   npm run bench
 import http from 'node:http';
 import fs from 'node:fs';
@@ -6,13 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { finalize } from '../src/config.js';
-import { createHoney } from '../src/proxy.js';
+import { createTarmaze } from '../src/proxy.js';
 import { createSite } from '../demo/site.js';
 
 const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
 const [, , role, arg] = process.argv;
 if (role === 'site') process.send(await listen(createSite()));
-else if (role === 'honey') process.send(await listen(createHoney(finalize({ upstream: `http://127.0.0.1:${arg}`, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'honey-bench-')), trustProxy: 1 })).server));
+else if (role === 'maze') process.send(await listen(createTarmaze(finalize({ upstream: `http://127.0.0.1:${arg}`, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maze-bench-')), trustProxy: 1 })).server));
 else {
   const kids = [], start = (...a) => new Promise((ok) => { const k = fork(process.argv[1], a); kids.push(k); k.once('message', (port) => ok(port)); });
   const agent = new http.Agent({ keepAlive: true });
@@ -24,13 +24,13 @@ else {
     return { 'mediana ms': at(0.5), 'p95 ms': at(0.95), 'p99 ms': at(0.99), fallos: bad };
   };
   try {
-    const site = await start('site'), honey = await start('honey', site);
-    await visit(site, 800); await visit(honey, 800); // calentamiento
-    const out = { 'web directa': await visit(site), 'con honeyAI': await visit(honey) };
+    const site = await start('site'), maze = await start('maze', site);
+    await visit(site, 800); await visit(maze, 800); // calentamiento
+    const out = { 'web directa': await visit(site), 'con Tarmaze': await visit(maze) };
     let on = true, served = 0, limited = 0, bytes = 0; const t0 = performance.now();
-    const flood = Promise.all(Array.from({ length: 50 }, async (_, i) => { while (on) { const r = await get(honey, ['/.env', '/backup.sql', '/.mcp.json'][i % 3], `203.0.113.${1 + (i % 5)}`); if (r.status === 429) limited++; else { served++; bytes += r.n; } } }));
+    const flood = Promise.all(Array.from({ length: 50 }, async (_, i) => { while (on) { const r = await get(maze, ['/.env', '/backup.sql', '/.mcp.json'][i % 3], `203.0.113.${1 + (i % 5)}`); if (r.status === 429) limited++; else { served++; bytes += r.n; } } }));
     await new Promise((r) => setTimeout(r, 1500));
-    out['con honeyAI y 5 atacantes'] = await visit(honey);
+    out['con Tarmaze y 5 atacantes'] = await visit(maze);
     on = false; await flood;
     console.table(out);
     const s = (performance.now() - t0) / 1000;

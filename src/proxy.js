@@ -10,7 +10,7 @@ const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorizat
 // llegaría a la web como si fueran peticiones nuevas.
 const KEEP = /^(content-length|host|cookie|authorization|x-forwarded-.*|x-real-ip|forwarded|cf-.*)$/;
 
-export function createHoney(cfg, extraSink = () => {}) {
+export function createTarmaze(cfg, extraSink = () => {}) {
   const log = fileLog(cfg.dataDir);
   const engine = new Engine(cfg, (e) => { log(e); extraSink(e); });
   const { canaries, world, state } = engine;
@@ -34,7 +34,7 @@ export function createHoney(cfg, extraSink = () => {}) {
     const h = { ...req.headers };
     const drop = String(h.connection || '').toLowerCase().split(',').map((s) => s.trim()).filter((k) => k && !KEEP.test(k));
     for (const k of [...HOP, ...drop]) delete h[k];
-    // Con un proxy delante, la cadena ya acaba en el visitante: se deja igual para que la web vea lo mismo que sin honeyAI.
+    // Con un proxy delante, la cadena ya acaba en el visitante: se deja igual para que la web vea lo mismo que sin Tarmaze.
     if (!cfg.trustProxy || !h['x-forwarded-for']) h['x-forwarded-for'] = ip;
     if (!cfg.trustProxy || !h['x-forwarded-proto']) h['x-forwarded-proto'] = 'http';
     if (!cfg.trustProxy || !h['x-forwarded-host']) h['x-forwarded-host'] = req.headers.host || '';
@@ -136,14 +136,14 @@ export function createHoney(cfg, extraSink = () => {}) {
     const text = body?.length && !/multipart|octet-stream|image|video/.test(req.headers['content-type'] || '') ? body.toString('utf8') : '';
     let d;
     try { d = engine.decide({ ip, method: req.method, url: req.url, headers: req.headers, body: text }); }
-    catch (e) { console.error('[honeyAI]', e); return forward(req, res, ip, null, true, body); } // ante un fallo nuestro, la web sigue
+    catch (e) { console.error('[Tarmaze]', e); return forward(req, res, ip, null, true, body); } // ante un fallo nuestro, la web sigue
     if (d.action === 'decoy') return sendDecoy(req, res, d);
     forward(req, res, ip, d.client, !d.client, body);
   }
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch((e) => {
-      console.error('[honeyAI]', e);
+      console.error('[Tarmaze]', e);
       if (!res.headersSent) res.writeHead(500); res.end();
     });
   });
@@ -160,7 +160,7 @@ export function createHoney(cfg, extraSink = () => {}) {
     const hasBody = req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0;
     if (hasBody) return void sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     let d = { action: 'pass', client: null };
-    try { d = engine.decide({ ip, method: req.method, url: req.url, headers: req.headers, body: '' }); } catch (e) { console.error('[honeyAI]', e); }
+    try { d = engine.decide({ ip, method: req.method, url: req.url, headers: req.headers, body: '' }); } catch (e) { console.error('[Tarmaze]', e); }
     if (d.action === 'decoy') return void sendDecoy(req, res(), d).catch(() => sock.destroy());
     if (!up || String(req.headers.upgrade).toLowerCase() !== 'websocket') return forward(req, res(), ip, d.client, !d.client, null); // h2c y otros: petición normal
     // El túnel solo se abre si la web responde 101. Si no, quedaría una vía sin vigilar hasta ella.

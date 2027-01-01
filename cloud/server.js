@@ -172,7 +172,7 @@ export function createCloud({ db, publicUrl, signup = 'first', trustProxy = 0 })
       if (!fn) throw new Fail(404, 'No encontrado');
       // CSRF: además de SameSite, toda escritura debe venir del propio panel.
       if (req.method !== 'GET' && req.headers.origin !== origin) throw new Fail(403, `Origen no permitido. Abre el panel en ${origin}`);
-      const tok = /(?:^|;\s*)honey_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1], u = readSession(db, tok);
+      const tok = /(?:^|;\s*)tarmaze_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1], u = readSession(db, tok);
       if (!u && !OPEN.has(name)) throw new Fail(401, 'Inicia sesión');
       const body = req.method === 'GET' ? {} : await readJson(req, 64 * 1024);
       send(200, await fn(u || null, body, req, res, m?.[1], tok));

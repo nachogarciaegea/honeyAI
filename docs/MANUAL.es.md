@@ -1,8 +1,8 @@
-# Manual de honeyAI
+# Manual de Tarmaze
 
 [English](MANUAL.md) · Español · [Volver al README](../README.es.md)
 
-Todo lo necesario para instalar, configurar, usar y mantener honeyAI.
+Todo lo necesario para instalar, configurar, usar y mantener Tarmaze.
 
 1. [Qué instalar](#qué-instalar)
 2. [Prueba en cinco minutos](#prueba-en-cinco-minutos)
@@ -32,7 +32,7 @@ Todo lo necesario para instalar, configurar, usar y mantener honeyAI.
 | Un dominio que ya está en Cloudflare | [Worker](#cloudflare) | Sí |
 | Una app Node que no quieres poner tras un proxy | [Middleware](#app-node) | Sí |
 
-La "nube" es un servicio que alojas tú. honeyAI no envía datos a ningún servidor del proyecto.
+La "nube" es un servicio que alojas tú. Tarmaze no envía datos a ningún servidor del proyecto.
 
 Necesitas Node 22.13 o superior, o Docker. No hay dependencias que instalar.
 
@@ -40,8 +40,8 @@ Necesitas Node 22.13 o superior, o Docker. No hay dependencias que instalar.
 
 | | Solo trampas (recomendado) | Proxy completo |
 |---|---|---|
-| Qué pasa por honeyAI | Solo las rutas trampa | Todo el tráfico |
-| Si honeyAI se para | Tu web no lo nota | Tu web también se cae |
+| Qué pasa por Tarmaze | Solo las rutas trampa | Todo el tráfico |
+| Si Tarmaze se para | Tu web no lo nota | Tu web también se cae |
 | Retraso para los visitantes | Ninguno | De 1 a 2 ms en un PC de escritorio |
 | Caza a quien pide una ruta trampa | Sí | Sí |
 | Puntúa el resto del tráfico, finge rutas en los 404 y desvía ataques a páginas reales | No | Sí |
@@ -51,11 +51,11 @@ Empieza por el primero. Pasa al proxy completo si quieres detectar más y acepta
 ## Prueba en cinco minutos
 
 ```bash
-git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 npm run demo
 ```
 
-Abre `http://127.0.0.1:7340`. A los 8 segundos un atacante simulado ataca una tienda de ejemplo sin proteger (puerto 3000) y luego la misma tienda con honeyAI (puerto 8080).
+Abre `http://127.0.0.1:7340`. A los 8 segundos un atacante simulado ataca una tienda de ejemplo sin proteger (puerto 3000) y luego la misma tienda con Tarmaze (puerto 8080).
 
 | Orden | Qué hace |
 |---|---|
@@ -81,18 +81,18 @@ Necesita systemd y Node instalado para todo el sistema (no en `/root` ni en `/ho
 ### Solo trampas
 
 ```bash
-git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 sudo bash deploy/install.sh --traps
 ```
 
-El instalador no toca nginx, Caddy ni el DNS. Deja honeyAI en `127.0.0.1:8080` y escribe dos ficheros: `/etc/honeyai/nginx.conf` y `/etc/honeyai/caddy.conf`. Faltan dos pasos.
+El instalador no toca nginx, Caddy ni el DNS. Deja Tarmaze en `127.0.0.1:8080` y escribe dos ficheros: `/etc/tarmaze/nginx.conf` y `/etc/tarmaze/caddy.conf`. Faltan dos pasos.
 
 **1. Añade una línea a tu servidor web y recárgalo.**
 
 nginx, dentro del `server { }` de tu web:
 
 ```nginx
-include /etc/honeyai/nginx.conf;
+include /etc/tarmaze/nginx.conf;
 ```
 
 ```bash
@@ -103,7 +103,7 @@ Caddy, dentro del bloque de tu web:
 
 ```
 tudominio.com {
-    import /etc/honeyai/caddy.conf
+    import /etc/tarmaze/caddy.conf
     # ...lo que ya tenías
 }
 ```
@@ -116,7 +116,7 @@ Las trampas ganan a reglas como `location ~ /\. { deny all; }`, así que no hace
 
 **2. Pon los cebos.** Las primeras líneas de esos ficheros dicen qué añadir a tu `robots.txt` y a tus páginas. Sin ellos funcionan las trampas conocidas, como `/.env`, pero el laberinto cuesta más de encontrar.
 
-Si honeyAI se para, las trampas dan 404 con nginx y 502 con Caddy, y el resto de tu web sigue igual.
+Si Tarmaze se para, las trampas dan 404 con nginx y 502 con Caddy, y el resto de tu web sigue igual.
 
 ### Proxy completo
 
@@ -124,7 +124,7 @@ Si honeyAI se para, las trampas dan 404 con nginx y 502 con Caddy, y el resto de
 sudo bash deploy/install.sh http://127.0.0.1:3000
 ```
 
-Cambia `http://127.0.0.1:3000` por la dirección interna de tu web. Al terminar, tu web sigue como antes y honeyAI espera en `127.0.0.1:8080`.
+Cambia `http://127.0.0.1:3000` por la dirección interna de tu web. Al terminar, tu web sigue como antes y Tarmaze espera en `127.0.0.1:8080`.
 
 **Ponlo delante.** Cambia el destino en tu servidor web y recárgalo.
 
@@ -142,7 +142,7 @@ location / {
 }
 ```
 
-Si tu nginx tiene otros `location` que sirven ficheros o bloquean rutas como `/.env` o `/.git`, esas rutas no llegarán a honeyAI.
+Si tu nginx tiene otros `location` que sirven ficheros o bloquean rutas como `/.env` o `/.git`, esas rutas no llegarán a Tarmaze.
 
 Caddy:
 
@@ -152,9 +152,9 @@ tudominio.com {
 }
 ```
 
-honeyAI pide el HTML sin comprimir para añadir el enlace oculto. Activa la compresión en nginx o Caddy.
+Tarmaze pide el HTML sin comprimir para añadir el enlace oculto. Activa la compresión en nginx o Caddy.
 
-**Cierra la otra puerta.** El puerto original de tu web no debe ser accesible desde internet, o el atacante se saltará honeyAI.
+**Cierra la otra puerta.** El puerto original de tu web no debe ser accesible desde internet, o el atacante se saltará Tarmaze.
 
 **Abre el panel** desde tu equipo con un túnel y entra en `http://localhost:7340`:
 
@@ -164,22 +164,22 @@ ssh -L 7340:127.0.0.1:7340 usuario@tu-servidor
 
 | Qué | Dónde |
 |---|---|
-| Programa | `/opt/honeyai` |
-| Ajustes básicos | `/etc/honeyai.env` |
-| Resto de ajustes | `/opt/honeyai/config.json` (créalo si lo necesitas) |
-| Configuración para nginx y Caddy (solo trampas) | `/etc/honeyai` |
-| Datos y semilla | `/var/lib/honeyai` |
-| Estado | `systemctl status honeyai` |
-| Registro | `journalctl -u honeyai -f` |
-| Reiniciar tras un cambio | `sudo systemctl restart honeyai` |
+| Programa | `/opt/tarmaze` |
+| Ajustes básicos | `/etc/tarmaze.env` |
+| Resto de ajustes | `/opt/tarmaze/config.json` (créalo si lo necesitas) |
+| Configuración para nginx y Caddy (solo trampas) | `/etc/tarmaze` |
+| Datos y semilla | `/var/lib/tarmaze` |
+| Estado | `systemctl status tarmaze` |
+| Registro | `journalctl -u tarmaze -f` |
+| Reiniciar tras un cambio | `sudo systemctl restart tarmaze` |
 
 Para conectarlo a tu panel, pasa la clave de la web y la dirección al instalar:
 
 ```bash
-sudo HONEYAI_KEY=hny_... HONEYAI_CLOUD=https://panel.tudominio.com bash deploy/install.sh --traps
+sudo TARMAZE_KEY=tmz_... TARMAZE_CLOUD=https://panel.tudominio.com bash deploy/install.sh --traps
 ```
 
-Pasar `--traps` o una dirección de web al instalador reescribe `/etc/honeyai.env` entero. Para actualizar sin perder cambios, ejecútalo sin argumentos.
+Pasar `--traps` o una dirección de web al instalador reescribe `/etc/tarmaze.env` entero. Para actualizar sin perder cambios, ejecútalo sin argumentos.
 
 ## Instalar con Docker
 
@@ -198,11 +198,11 @@ docker compose -f deploy/agent.compose.yml up -d --build
 Genera la configuración para tu servidor web, e inclúyela como en el apartado anterior. Para Caddy, cambia `nginx` por `caddy` en los dos sitios:
 
 ```bash
-sudo mkdir -p /etc/honeyai
-docker compose -f deploy/agent.compose.yml exec -T honeyai node src/index.js config nginx | sudo tee /etc/honeyai/nginx.conf
+sudo mkdir -p /etc/tarmaze
+docker compose -f deploy/agent.compose.yml exec -T tarmaze node src/index.js config nginx | sudo tee /etc/tarmaze/nginx.conf
 ```
 
-honeyAI queda en `127.0.0.1:8080` y el panel en `127.0.0.1:7340`. El panel pide usuario y contraseña: el usuario puede ser cualquiera y la contraseña es `ADMIN_TOKEN`.
+Tarmaze queda en `127.0.0.1:8080` y el panel en `127.0.0.1:7340`. El panel pide usuario y contraseña: el usuario puede ser cualquiera y la contraseña es `ADMIN_TOKEN`.
 
 **Proxy completo:** en `deploy/.env`, cambia `TRAPS_ONLY=1` por `UPSTREAM=http://host.docker.internal:3000`. En Linux, tu web tiene que aceptar conexiones desde la red de Docker. Si solo escucha en `127.0.0.1`, el contenedor no llega y verás un error 502.
 
@@ -263,18 +263,18 @@ npm install https://panel.tudominio.com/agent.tgz wrangler
 `wrangler.toml`:
 
 ```toml
-name = "honeyai"
-main = "node_modules/honeyai/src/worker.js"
+name = "tarmaze"
+main = "node_modules/tarmaze/src/worker.js"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 routes = [{ pattern = "tudominio.com/*", zone_name = "tudominio.com" }]
 
 [vars]
-HONEYAI_CLOUD = "https://panel.tudominio.com"
+TARMAZE_CLOUD = "https://panel.tudominio.com"
 ```
 
 ```bash
-npx wrangler secret put HONEYAI_KEY
+npx wrangler secret put TARMAZE_KEY
 npx wrangler deploy
 ```
 
@@ -291,22 +291,22 @@ npm install https://panel.tudominio.com/agent.tgz
 ```
 
 ```js
-import { honeyai } from 'honeyai';
+import { tarmaze } from 'tarmaze';
 
-const honey = honeyai({
-  key: process.env.HONEYAI_KEY,
+const maze = tarmaze({
+  key: process.env.TARMAZE_KEY,
   cloud: 'https://panel.tudominio.com',
   trustProxy: 1, // 0 si no hay proxy ni CDN delante
 });
-app.use(honey); // lo primero, antes de tus rutas
+app.use(maze); // lo primero, antes de tus rutas
 ```
 
 Dos pasos que aquí haces tú, porque el middleware no modifica tus páginas:
 
-- Escribe `honey.snippet()` en tu plantilla, antes de `</body>`.
-- Añade `honey.robots()` al final de tu `robots.txt`.
+- Escribe `maze.snippet()` en tu plantilla, antes de `</body>`.
+- Añade `maze.robots()` al final de tu `robots.txt`.
 
-`honey.close()` envía lo pendiente al apagar la app.
+`maze.close()` envía lo pendiente al apagar la app.
 
 Diferencias con el agente: no inventa rutas en tus 404, y solo inspecciona el cuerpo de una petición a tu app si ya viene parseado. Lo cubren los tests con el servidor HTTP de Node, no con Express.
 
@@ -323,13 +323,13 @@ Repítelo con tu dominio público y comprueba en el panel que la IP es la tuya. 
 
 Con el proxy completo, prueba también el inicio de sesión, una subida de ficheros y un pago de prueba.
 
-Estas rutas las contesta siempre honeyAI, aunque existan en tu web: `/.env`, `/.env.bak`, `/.env.local`, `/.env.production`, `/.git/config`, `/.git/HEAD`, `/backup.sql`, `/config.json.bak`, `/.mcp.json`, `/.cursor/mcp.json` y una carpeta secreta distinta en cada instalación.
+Estas rutas las contesta siempre Tarmaze, aunque existan en tu web: `/.env`, `/.env.bak`, `/.env.local`, `/.env.production`, `/.git/config`, `/.git/HEAD`, `/backup.sql`, `/config.json.bak`, `/.mcp.json`, `/.cursor/mcp.json` y una carpeta secreta distinta en cada instalación.
 
 ## Configuración
 
 Orden de prioridad: la dirección pasada en la línea de comandos, las variables de entorno, `config.json` y los valores por defecto. Si hay panel en la nube, sus ajustes mandan sobre los de la segunda tabla.
 
-Parte de [`config.example.json`](../config.example.json) y cámbialo: trae IPs de ejemplo. `HONEYAI_CONFIG` permite usar otra ruta. Los cambios del fichero piden reiniciar; los del panel se aplican en unos segundos.
+Parte de [`config.example.json`](../config.example.json) y cámbialo: trae IPs de ejemplo. `TARMAZE_CONFIG` permite usar otra ruta. Los cambios del fichero piden reiniciar; los del panel se aplican en unos segundos.
 
 **Solo en el servidor**
 
@@ -344,8 +344,8 @@ Parte de [`config.example.json`](../config.example.json) y cámbialo: trae IPs d
 | `adminPort` | `ADMIN_PORT` | `7340` | Puerto del panel local |
 | `adminToken` | `ADMIN_TOKEN` | vacío | Contraseña del panel local. Obligatoria si sale de localhost |
 | `dataDir` | `DATA_DIR` | `data` | Carpeta de datos |
-| `key` | `HONEYAI_KEY` | vacío | Clave de la web en la nube. Vacía: funciona solo |
-| `cloud` | `HONEYAI_CLOUD` | vacío | Dirección de tu panel |
+| `key` | `TARMAZE_KEY` | vacío | Clave de la web en la nube. Vacía: funciona solo |
+| `cloud` | `TARMAZE_CLOUD` | vacío | Dirección de tu panel |
 | `preserveHost` | | automático | Enviar a tu web el `Host` original. Automático: sí, si tu web está en una IP o un nombre sin puntos |
 | `delayMs` | | `[80, 400]` | Espera aleatoria de cada señuelo, en ms |
 | `decoyRate` | | `20` | Señuelos por segundo y atacante |
@@ -378,7 +378,7 @@ Los dos últimos no tienen control en la pantalla. Con nube se usa el valor por 
 
 **`TRUST_PROXY`**
 
-| Delante de honeyAI hay | Valor |
+| Delante de Tarmaze hay | Valor |
 |---|---|
 | Nada | `0` |
 | nginx o Caddy | `1` |
@@ -448,7 +448,7 @@ El panel local vive en memoria y empieza de cero al reiniciar. El fichero de eve
 
 ```json
 {
-  "text": "honeyAI: canary usado por 203.0.113.7. credencial de nivel 1 (claro) en GET /...",
+  "text": "Tarmaze: canary usado por 203.0.113.7. credencial de nivel 1 (claro) en GET /...",
   "event": { "n": 42, "t": "2027-01-02T10:00:00.000Z", "type": "canary", "ip": "203.0.113.7", "id": "a1b2c3d4e5", "detail": "..." }
 }
 ```
@@ -488,20 +488,20 @@ Los señuelos no cambian al actualizar mientras conserves la semilla o la clave,
 **Copia de seguridad del panel.** No es automática. Se puede hacer en marcha:
 
 ```bash
-docker compose -f deploy/cloud.compose.yml exec cloud node -e "new (require('node:sqlite').DatabaseSync)('/app/data/honeyai.db').exec(\"VACUUM INTO '/app/data/copia.db'\")"
+docker compose -f deploy/cloud.compose.yml exec cloud node -e "new (require('node:sqlite').DatabaseSync)('/app/data/tarmaze.db').exec(\"VACUUM INTO '/app/data/copia.db'\")"
 docker compose -f deploy/cloud.compose.yml cp cloud:/app/data/copia.db ./copia.db
 docker compose -f deploy/cloud.compose.yml exec cloud rm /app/data/copia.db
 ```
 
-Para restaurar, para el servicio, sustituye `honeyai.db` por la copia, borra `honeyai.db-wal` y `honeyai.db-shm`, y arranca.
+Para restaurar, para el servicio, sustituye `tarmaze.db` por la copia, borra `tarmaze.db-wal` y `tarmaze.db-shm`, y arranca.
 
 ## Problemas frecuentes
 
 | Qué ves | Causa probable | Solución |
 |---|---|---|
-| `Bad gateway` (502) | honeyAI no llega a tu web | Revisa `UPSTREAM`. Con Docker, usa `host.docker.internal` y comprueba que la web acepta conexiones de fuera de `127.0.0.1` |
+| `Bad gateway` (502) | Tarmaze no llega a tu web | Revisa `UPSTREAM`. Con Docker, usa `host.docker.internal` y comprueba que la web acepta conexiones de fuera de `127.0.0.1` |
 | Todos los visitantes tienen la misma IP | `TRUST_PROXY` es bajo | Ponlo al número de proxies delante |
-| Toda la web da error al parar honeyAI | Usas el proxy completo | Devuelve tu servidor web a la dirección original, o pasa a solo trampas |
+| Toda la web da error al parar Tarmaze | Usas el proxy completo | Devuelve tu servidor web a la dirección original, o pasa a solo trampas |
 | Redirecciones o enlaces a una dirección interna | Tu web no recibe su dominio | Pasa `Host` en nginx y pon `preserveHost` a `true` |
 | Bucle de redirecciones a HTTPS | Falta el protocolo original | Pasa `X-Forwarded-Proto` en nginx |
 | `/.env` devuelve tu propio 404 o 403 | Otra regla o una CDN contesta antes | Revisa los `location` de nginx y el WAF |
@@ -514,7 +514,7 @@ Para restaurar, para el servicio, sustituye `honeyai.db` por la copia, borra `ho
 | `Origen no permitido` en el panel | `PUBLIC_URL` no coincide con la dirección del navegador | Corrígela |
 | `EADDRINUSE` | El puerto está ocupado | Cambia `PORT` o cierra el otro programa |
 
-Para saber si un problema viene de honeyAI, quita su línea de nginx o Caddy, o devuélvelos a la dirección original de tu web. Es inmediato y no pierdes datos. Con nube, también puedes apagar **Protección activa**.
+Para saber si un problema viene de Tarmaze, quita su línea de nginx o Caddy, o devuélvelos a la dirección original de tu web. Es inmediato y no pierdes datos. Con nube, también puedes apagar **Protección activa**.
 
 ## Seguridad y privacidad
 
@@ -532,8 +532,8 @@ Para avisar de un fallo de seguridad, lee [SECURITY.md](../SECURITY.md).
 
 ## Desinstalar
 
-1. Quita la línea de honeyAI de nginx o Caddy (con el proxy completo, devuélvelos a la dirección original) y recárgalo. Quita también los cebos.
-2. Para honeyAI:
+1. Quita la línea de Tarmaze de nginx o Caddy (con el proxy completo, devuélvelos a la dirección original) y recárgalo. Quita también los cebos.
+2. Para Tarmaze:
 
 | Instalación | Orden |
 |---|---|
@@ -541,9 +541,9 @@ Para avisar de un fallo de seguridad, lee [SECURITY.md](../SECURITY.md).
 | Docker | `docker compose -f deploy/agent.compose.yml down` |
 | Panel | `docker compose -f deploy/cloud.compose.yml down` |
 | Cloudflare | `npx wrangler delete` |
-| Middleware | Quita `app.use(honey)`, `honey.snippet()` y `honey.robots()` |
+| Middleware | Quita `app.use(maze)`, `maze.snippet()` y `maze.robots()` |
 
-Los datos se conservan. Con systemd quedan en `/var/lib/honeyai`, `/opt/honeyai`, `/etc/honeyai` y `/etc/honeyai.env`. Con Docker, `down -v` borra también los datos y no se puede deshacer.
+Los datos se conservan. Con systemd quedan en `/var/lib/tarmaze`, `/opt/tarmaze`, `/etc/tarmaze` y `/etc/tarmaze.env`. Con Docker, `down -v` borra también los datos y no se puede deshacer.
 
 ## Para desarrolladores
 

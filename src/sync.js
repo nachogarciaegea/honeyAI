@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { pickSettings } from './settings.js';
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.0';
 const MAX_PENDING = 2000, BATCH = 300, COUNTERS = ['requests', 'decoys', 'bytes', 'canaryHits'];
 
 export function cloudUrl(u) {
@@ -53,14 +53,14 @@ export class CloudSync {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.key}` },
       });
       if (r.status === 400 || r.status === 413) this.inflight = null; // lote irrecuperable: no bloquear la cola
-      if (!r.ok) throw new Error(r.status === 401 ? 'clave rechazada: revisa HONEYAI_KEY' : `HTTP ${r.status}`);
+      if (!r.ok) throw new Error(r.status === 401 ? 'clave rechazada: revisa TARMAZE_KEY' : `HTTP ${r.status}`);
       this.inflight = null;
       const cfg = pickSettings((await r.json()).config || {});
       this.engine.apply(cfg); this.onConfig(cfg);
-      if (this.ok !== true) console.log('[honeyAI] conectado con la nube');
+      if (this.ok !== true) console.log('[Tarmaze] conectado con la nube');
       return (this.ok = true);
     } catch (e) {
-      if (this.ok !== false) console.error(`[honeyAI] sin conexión con la nube (${e.message}). La protección sigue activa.`);
+      if (this.ok !== false) console.error(`[Tarmaze] sin conexión con la nube (${e.message}). La protección sigue activa.`);
       return (this.ok = false);
     }
   }

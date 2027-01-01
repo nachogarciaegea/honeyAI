@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { Engine } from '../src/engine.js';
 import { newKey, parseKey } from '../src/key.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'honey-worker-')), key = newKey('abcdefghij'), port = 8796, base = `http://127.0.0.1:${port}`;
-fs.writeFileSync(path.join(dir, '.dev.vars'), `HONEYAI_KEY=${key}\nHONEYAI_CLOUD=http://127.0.0.1:1\n`);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maze-worker-')), key = newKey('abcdefghij'), port = 8796, base = `http://127.0.0.1:${port}`;
+fs.writeFileSync(path.join(dir, '.dev.vars'), `TARMAZE_KEY=${key}\nTARMAZE_CLOUD=http://127.0.0.1:1\n`);
 fs.writeFileSync(path.join(dir, 'wrangler.json'), JSON.stringify({ name: 'check', main: fileURLToPath(new URL('../src/worker.js', import.meta.url)).replaceAll('\\', '/'), compatibility_date: '2026-10-01', compatibility_flags: ['nodejs_compat'] }));
 const win = process.platform === 'win32';
 const child = spawn(`npx -y wrangler@4 dev --port ${port} --ip 127.0.0.1`, { cwd: dir, shell: true, detached: !win, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });

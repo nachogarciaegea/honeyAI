@@ -1,4 +1,4 @@
-# Nube honeyAI con HTTPS automático. En deploy/.env:  DOMAIN=panel.tudominio.com
+# Nube Tarmaze con HTTPS automático. En deploy/.env:  DOMAIN=panel.tudominio.com
 #   docker compose -f deploy/cloud.compose.yml up -d --build
 # La primera cuenta que se registre será la tuya y después el registro se cierra. SIGNUP=open lo deja abierto.
 services:

@@ -59,7 +59,7 @@ export class State {
     if (type === 'canary' && this.cfg.webhook) {
       fetch(this.cfg.webhook, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: `honeyAI: canary usado por ${c.key}. ${e.detail}`, event: e }),
+        body: JSON.stringify({ text: `Tarmaze: canary usado por ${c.key}. ${e.detail}`, event: e }),
         signal: AbortSignal.timeout(5000),
       }).catch(() => {});
     }

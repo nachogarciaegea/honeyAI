@@ -4,7 +4,7 @@ import { createCloud } from './server.js';
 import { hashPass } from './auth.js';
 
 const env = process.env, port = Number(env.PORT || 7400);
-const db = openDb(path.join(env.DATA_DIR || 'data/cloud', 'honeyai.db'));
+const db = openDb(path.join(env.DATA_DIR || 'data/cloud', 'tarmaze.db'));
 
 if (process.argv[2] === 'reset-password') { // node cloud/index.js reset-password ana@x.com   (contraseña en NEW_PASSWORD)
   const email = String(process.argv[3] || '').toLowerCase(), pass = env.NEW_PASSWORD || '';
@@ -16,6 +16,6 @@ if (process.argv[2] === 'reset-password') { // node cloud/index.js reset-passwor
 
 const publicUrl = env.PUBLIC_URL || `http://localhost:${port}`;
 const server = createCloud({ db, publicUrl, signup: env.SIGNUP === 'open' ? 'open' : 'first', trustProxy: Number(env.TRUST_PROXY || 0) });
-server.listen(port, env.HOST || '127.0.0.1', () => console.log(`honeyAI Cloud en ${publicUrl}`));
+server.listen(port, env.HOST || '127.0.0.1', () => console.log(`Tarmaze Cloud en ${publicUrl}`));
 db.prune(); setInterval(() => { try { db.prune(); } catch (e) { console.error(e); } }, 3600_000).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { server.closeAllConnections(); server.close(() => { db.close(); process.exit(0); }); });

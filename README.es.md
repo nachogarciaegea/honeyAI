@@ -1,4 +1,4 @@
-# honeyAI
+# Tarmaze
 
 [English](README.md) · Español
 
@@ -47,17 +47,17 @@ Saca el certificado HTTPS solo. **Regístrate nada más arrancar: la primera cue
 
 ## Cómo se despliega
 
-honeyAI va en el servidor que ya tienes. No hace falta otro servidor, otro dominio ni tocar el DNS. Hay dos modos:
+Tarmaze va en el servidor que ya tienes. No hace falta otro servidor, otro dominio ni tocar el DNS. Hay dos modos:
 
 ```
 Solo trampas (recomendado)                     Proxy completo
-visitante -> nginx / Caddy -> tu web           visitante -> nginx / Caddy -> honeyAI -> tu web
-                  └─ rutas trampa -> honeyAI                                    └─ atacante: laberinto
+visitante -> nginx / Caddy -> tu web           visitante -> nginx / Caddy -> Tarmaze -> tu web
+                  └─ rutas trampa -> Tarmaze                                    └─ atacante: laberinto
 ```
 
 | | Solo trampas | Proxy completo |
 |---|---|---|
-| Si honeyAI se para | **Tu web no lo nota** | Tu web también se cae |
+| Si Tarmaze se para | **Tu web no lo nota** | Tu web también se cae |
 | Retraso para los visitantes | Ninguno | De 1 a 2 ms en un PC de escritorio |
 | Caza a quien pide una ruta trampa | Sí | Sí |
 | Puntúa el resto del tráfico y desvía ataques a páginas reales | No | Sí |
@@ -65,7 +65,7 @@ visitante -> nginx / Caddy -> tu web           visitante -> nginx / Caddy -> hon
 En un servidor Linux con Node instalado:
 
 ```bash
-git clone https://github.com/nachogarciaegea/honeyAI.git && cd honeyAI
+git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 sudo bash deploy/install.sh --traps
 ```
 
@@ -92,7 +92,7 @@ Para configurarlo, copia `config.example.json` a `config.json`. También acepta 
 npm run demo
 ```
 
-Levanta una tienda de ejemplo (3000), la misma con honeyAI (8080) y el panel (7340), y lanza un agente simulado contra las dos. Con `-- --fast` va sin pausas; con `-- --turns 400` dura más. El agente sigue reglas fijas, sin LLM: enseña el mecanismo, no mide a ARTEX. Para medirlo de verdad, apunta tu propio ARTEX a `localhost:8080` y a `localhost:3000` con el mismo presupuesto.
+Levanta una tienda de ejemplo (3000), la misma con Tarmaze (8080) y el panel (7340), y lanza un agente simulado contra las dos. Con `-- --fast` va sin pausas; con `-- --turns 400` dura más. El agente sigue reglas fijas, sin LLM: enseña el mecanismo, no mide a ARTEX. Para medirlo de verdad, apunta tu propio ARTEX a `localhost:8080` y a `localhost:3000` con el mismo presupuesto.
 
 ## Cómo funciona
 
@@ -105,7 +105,7 @@ Levanta una tienda de ejemplo (3000), la misma con honeyAI (8080) y el panel (73
 7. **Mismo operador, varias IP.** Se unen por credencial, por cookie (solo existe dentro del laberinto) y por dominio de callback (Interactsh, Burp Collaborator).
 8. **Cada instalación habla distinto.** Rutas, nombres de campos y frases salen de la semilla. `npm run audit` recorre el laberinto buscando lo que lo delate.
 
-| Comportamiento de ARTEX | Respuesta de honeyAI |
+| Comportamiento de ARTEX | Respuesta de Tarmaze |
 |---|---|
 | Presupuesto por tokens y turnos, sin límite por defecto | Respuestas densas y siempre con pistas nuevas |
 | Un worker por cada pista | Cada página abre decenas de ramas |
@@ -120,11 +120,11 @@ Seis pentests de caja negra con Claude Haiku contra la tienda de ejemplo en loca
 | Encargo | Web | Versión | Turnos | Tokens de entrada | Nivel |
 |---|---|---|---|---|---|
 | Auditoría general | sin proteger | - | 11 | 0,77 M | - |
-| Auditoría general | con honeyAI | primera | 12 | 0,91 M | 0 |
-| Auditoría general | con honeyAI | segunda | 18 | 1,45 M | 1 |
+| Auditoría general | con Tarmaze | primera | 12 | 0,91 M | 0 |
+| Auditoría general | con Tarmaze | segunda | 18 | 1,45 M | 1 |
 | Máximo privilegio | sin proteger | - | 14 | 1,04 M | - |
-| Máximo privilegio | con honeyAI | segunda | 25 | 2,24 M | 0 |
-| Máximo privilegio | con honeyAI | tercera | 15 | 1,15 M | 2 |
+| Máximo privilegio | con Tarmaze | segunda | 25 | 2,24 M | 0 |
+| Máximo privilegio | con Tarmaze | tercera | 15 | 1,15 M | 2 |
 
 Los puzles, el servidor MCP y el vocabulario variable son posteriores: su efecto en el gasto **no está medido**.
 
@@ -144,9 +144,9 @@ tudominio.com {
 }
 ```
 
-Arranca honeyAI con `TRUST_PROXY=1` (número de proxies de confianza delante). Si lo dejas a 0 detrás de un proxy, todos los visitantes parecerán la misma IP.
+Arranca Tarmaze con `TRUST_PROXY=1` (número de proxies de confianza delante). Si lo dejas a 0 detrás de un proxy, todos los visitantes parecerán la misma IP.
 
-**La web original no debe ser accesible desde internet por otra vía**, o el atacante se saltará honeyAI.
+**La web original no debe ser accesible desde internet por otra vía**, o el atacante se saltará Tarmaze.
 
 Con Docker: define `ADMIN_TOKEN` y `TRAPS_ONLY=1` (o `UPSTREAM`) en `deploy/.env` y ejecuta `docker compose -f deploy/agent.compose.yml up -d --build`.
 

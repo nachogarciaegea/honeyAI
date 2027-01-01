@@ -9,7 +9,7 @@ export function createAdmin(cfg, state) {
   return http.createServer((req, res) => {
     if (cfg.adminToken) {
       const pass = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString().split(':').slice(1).join(':');
-      if (!eq(pass, cfg.adminToken)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="honeyAI"' }); return res.end(); }
+      if (!eq(pass, cfg.adminToken)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Tarmaze"' }); return res.end(); }
     } else if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || '')) { // anti DNS rebinding
       res.writeHead(403); return res.end();
     }

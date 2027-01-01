@@ -1,10 +1,10 @@
 // Modo "solo trampas": tu servidor web sigue sirviendo la web y solo manda aquí las rutas trampa.
-// Genera ese trozo de configuración para nginx o Caddy. Si honeyAI se cae, la web no lo nota.
-//   honeyai config nginx
+// Genera ese trozo de configuración para nginx o Caddy. Si Tarmaze se cae, la web no lo nota.
+//   tarmaze config nginx
 export function frontConfig(kind, world, port = 8080) {
   const baits = [...world.bait.keys()], { P } = world, to = `127.0.0.1:${port}`;
   const lines = (s) => s.trim().split('\n').map((l) => `#   ${l}`).join('\n');
-  const head = (how) => `# honeyAI, modo "solo trampas" / traps only. ${how}
+  const head = (how) => `# Tarmaze, modo "solo trampas" / traps only. ${how}
 #
 # 1. Añade a tu robots.txt / add to your robots.txt:
 ${lines(world.robots)}
@@ -22,15 +22,15 @@ ${lines(world.snippet)}
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_connect_timeout 1s;
     proxy_read_timeout 15s;
-    error_page 502 504 = @honeyai_down;
+    error_page 502 504 = @tarmaze_down;
 }`;
-    return head('Dentro de tu server { } / inside your server { }:  include /etc/honeyai/nginx.conf;') + '\n'
-      + [...baits.map((b) => `= ${b}`), `= ${P}`, `^~ ${P}/`].map(block).join('\n') + '\nlocation @honeyai_down { return 404; }\n';
+    return head('Dentro de tu server { } / inside your server { }:  include /etc/tarmaze/nginx.conf;') + '\n'
+      + [...baits.map((b) => `= ${b}`), `= ${P}`, `^~ ${P}/`].map(block).join('\n') + '\nlocation @tarmaze_down { return 404; }\n';
   }
   if (kind === 'caddy') {
-    return head('Dentro del bloque de tu web / inside your site block:  import /etc/honeyai/caddy.conf') + `
-@honeyai path ${[...baits, P, `${P}/*`].join(' ')}
-handle @honeyai {
+    return head('Dentro del bloque de tu web / inside your site block:  import /etc/tarmaze/caddy.conf') + `
+@tarmaze path ${[...baits, P, `${P}/*`].join(' ')}
+handle @tarmaze {
     reverse_proxy ${to} {
         transport http {
             dial_timeout 1s
@@ -39,5 +39,5 @@ handle @honeyai {
 }
 `;
   }
-  throw new Error('Uso: honeyai config nginx | caddy');
+  throw new Error('Uso: tarmaze config nginx | caddy');
 }

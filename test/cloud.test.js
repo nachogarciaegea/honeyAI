@@ -9,8 +9,8 @@ import { createCloud } from '../cloud/server.js';
 import { CloudSync, cloudUrl } from '../src/sync.js';
 import { Engine } from '../src/engine.js';
 import { finalize } from '../src/config.js';
-import { createHoney } from '../src/proxy.js';
-import { honeyai } from '../src/middleware.js';
+import { createTarmaze } from '../src/proxy.js';
+import { tarmaze } from '../src/middleware.js';
 import { parseKey } from '../src/key.js';
 import { parseCidr, inList, clientKey } from '../src/ip.js';
 import { createSite } from '../demo/site.js';
@@ -93,9 +93,9 @@ test('nube: datos basura del agente no rompen nada', async (t) => {
 });
 
 test('nube caída: el agente protege igual y exige https fuera de local', async (t) => {
-  const site = createSite(), up = await listen(site), key = `hny_abcdefghij_${Date.now().toString(36)}_${'a'.repeat(48)}`;
-  const cfg = finalize({ upstream: `http://127.0.0.1:${up}`, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'honey-')), delayMs: [0, 0], key, cloud: 'http://127.0.0.1:1' });
-  const h = createHoney(cfg), port = await listen(h.server), sync = new CloudSync({ key, cloud: cfg.cloud, kind: 'proxy' }).attach(h.engine);
+  const site = createSite(), up = await listen(site), key = `tmz_abcdefghij_${Date.now().toString(36)}_${'a'.repeat(48)}`;
+  const cfg = finalize({ upstream: `http://127.0.0.1:${up}`, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maze-')), delayMs: [0, 0], key, cloud: 'http://127.0.0.1:1' });
+  const h = createTarmaze(cfg), port = await listen(h.server), sync = new CloudSync({ key, cloud: cfg.cloud, kind: 'proxy' }).attach(h.engine);
   t.after(() => { h.server.closeAllConnections(); h.server.close(); site.closeAllConnections(); site.close(); });
   assert.equal(await sync.flush(), false);
   assert.match(await (await fetch(`http://127.0.0.1:${port}/`)).text(), /La Colmena/);
@@ -105,7 +105,7 @@ test('nube caída: el agente protege igual y exige https fuera de local', async 
 });
 
 test('middleware: señuelos en sus rutas y cuerpo intacto en las de la app', async (t) => {
-  const key = `hny_abcdefghij_${Date.now().toString(36)}_${'b'.repeat(48)}`, mw = honeyai({ key, sync: false, delayMs: [0, 0] });
+  const key = `tmz_abcdefghij_${Date.now().toString(36)}_${'b'.repeat(48)}`, mw = tarmaze({ key, sync: false, delayMs: [0, 0] });
   const s = http.createServer((q, r) => mw(q, r, () => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => r.end('app:' + b)); })), port = await listen(s); t.after(() => { s.closeAllConnections(); s.close(); });
   const get = (p, o) => fetch(`http://127.0.0.1:${port}${p}`, o).then((r) => r.text());
   assert.equal(await get('/x', { method: 'POST', body: 'hola' }), 'app:hola');

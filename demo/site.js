@@ -1,4 +1,4 @@
-// Web de ejemplo: una tienda normal, sin nada de honeyAI dentro.
+// Web de ejemplo: una tienda normal, sin nada de Tarmaze dentro.
 import http from 'node:http';
 const products = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: ['Miel de romero', 'Miel de azahar', 'Polen', 'Propóleo'][i % 4] + ` ${250 * (1 + (i % 3))} g`, price: 6 + i }));
 const page = (t, b) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${t}</title></head><body><nav><a href="/">Inicio</a> <a href="/login">Entrar</a> <a href="/api/products">API</a></nav><h1>${t}</h1>${b}</body></html>`;

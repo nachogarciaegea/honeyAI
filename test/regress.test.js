@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
 import { finalize } from '../src/config.js';
-import { createHoney } from '../src/proxy.js';
+import { createTarmaze } from '../src/proxy.js';
 import { Engine } from '../src/engine.js';
 import { frontConfig } from '../src/front.js';
 import { callbacks } from '../src/traces.js';
@@ -15,12 +15,12 @@ import { newKey } from '../src/key.js';
 import worker from '../src/worker.js';
 
 const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'honey-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'maze-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Web que apunta todo lo que le llega. */
 async function setup(t, extra = {}, handler = (q, s) => s.end('REAL')) {
   const seen = [], site = http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('error', () => {}); q.on('end', () => { seen.push({ m: q.method, url: q.url, h: q.headers, body: b }); handler(q, s); }); });
-  const up = await listen(site), h = createHoney(finalize({ upstream: `http://127.0.0.1:${up}`, dataDir: tmp(), delayMs: [0, 0], decoyRate: 5000, trustProxy: 1, ...extra })), port = await listen(h.server);
+  const up = await listen(site), h = createTarmaze(finalize({ upstream: `http://127.0.0.1:${up}`, dataDir: tmp(), delayMs: [0, 0], decoyRate: 5000, trustProxy: 1, ...extra })), port = await listen(h.server);
   t.after(() => { for (const s of [h.server, site]) { s.closeAllConnections(); s.close(); } });
   const get = (p, ip = '198.18.0.1', o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: 'manual', ...o, headers: { 'user-agent': 'Mozilla/5.0', 'x-forwarded-for': ip, ...o.headers } });
   const raw = (text, ms = 400) => new Promise((ok) => { let b = ''; const s = net.connect(port, '127.0.0.1', () => s.write(text)); s.on('data', (d) => (b += d)); s.on('error', () => {}); s.on('close', () => ok(b)); setTimeout(() => { s.destroy(); ok(b); }, ms); });
@@ -96,7 +96,7 @@ test('los puntos caducan aunque la IP siga activa, y una trampa los renueva', ()
   ask(e, { url: '/.env' }); assert.ok(e.state.flagged(c));
 });
 
-test('la web recibe la misma cadena de IP que sin honeyAI', async (t) => {
+test('la web recibe la misma cadena de IP que sin Tarmaze', async (t) => {
   const h = await setup(t); await h.get('/', '203.0.113.5');
   assert.equal(h.seen[0].h['x-forwarded-for'], '203.0.113.5');
   const direct = await setup(t, { trustProxy: 0 }); await direct.get('/', '1.2.3.4');
@@ -127,7 +127,7 @@ test('Upgrade: no salta las trampas ni abre un túnel si la web no acepta', asyn
 });
 
 test('solo trampas: sirve señuelos, da 404 en lo demás y genera la configuración de nginx y Caddy', async (t) => {
-  const h = createHoney(finalize({ trapsOnly: true, dataDir: tmp(), delayMs: [0, 0], trustProxy: 1 })), port = await listen(h.server); t.after(() => h.server.close());
+  const h = createTarmaze(finalize({ trapsOnly: true, dataDir: tmp(), delayMs: [0, 0], trustProxy: 1 })), port = await listen(h.server); t.after(() => h.server.close());
   const get = (p) => fetch(`http://127.0.0.1:${port}${p}`, { headers: { 'user-agent': 'x' } });
   assert.match(await (await get('/.env')).text(), /CLIENT_SECRET/); assert.equal((await get(`${h.world.P}/openapi.json`)).status, 200); assert.equal((await get('/otra')).status, 404);
   for (const k of ['nginx', 'caddy']) { const c = frontConfig(k, h.world, 8080); for (const b of [...h.world.bait.keys(), h.world.P + '/']) assert.ok(c.includes(b), `${k} ${b}`); assert.ok(c.includes('hidden')); }
@@ -137,6 +137,6 @@ test('solo trampas: sirve señuelos, da 404 en lo demás y genera la configuraci
 test('Worker: un panel que no responde no frena la primera visita', async (t) => {
   const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
   globalThis.fetch = (u) => (String(u.url || u).includes('/v1/sync') ? new Promise(() => {}) : Promise.resolve(new Response('REAL')));
-  const t0 = Date.now(), r = await worker.fetch(new Request('https://x.test/'), { HONEYAI_KEY: newKey('abcdefghij'), HONEYAI_CLOUD: 'https://panel.test' }, { waitUntil() {} });
+  const t0 = Date.now(), r = await worker.fetch(new Request('https://x.test/'), { TARMAZE_KEY: newKey('abcdefghij'), TARMAZE_CLOUD: 'https://panel.test' }, { waitUntil() {} });
   assert.equal(await r.text(), 'REAL'); assert.ok(Date.now() - t0 < 1500);
 });

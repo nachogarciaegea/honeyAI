@@ -65,7 +65,7 @@ visitante -> nginx / Caddy -> tu web           visitante -> nginx / Caddy -> Tar
 En un servidor Linux con Node instalado:
 
 ```bash
-git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
+git clone -b v0.4.0 https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 sudo bash deploy/install.sh --traps
 ```
 
@@ -148,7 +148,7 @@ Arranca Tarmaze con `TRUST_PROXY=1` (número de proxies de confianza delante). S
 
 **La web original no debe ser accesible desde internet por otra vía**, o el atacante se saltará Tarmaze.
 
-Con Docker: define `ADMIN_TOKEN` y `TRAPS_ONLY=1` (o `UPSTREAM`) en `deploy/.env` y ejecuta `docker compose -f deploy/agent.compose.yml up -d --build`.
+Con Docker no hace falta descargar el código: usa la imagen `ghcr.io/nachogarciaegea/tarmaze:0.4.0`, para Intel/AMD y ARM. [Mira el comando completo](docs/MANUAL.es.md#instalar-con-docker).
 
 ### Modos
 

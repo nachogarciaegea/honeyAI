@@ -13,7 +13,7 @@ No dependencies, no LLM inside. Node 22.13 or newer. Apache 2.0.
 ## Try it
 
 ```bash
-git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
+git clone -b v0.4.0 https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 npm run demo
 ```
 
@@ -22,7 +22,7 @@ This starts a sample shop, the same shop behind Tarmaze, a panel on `http://127.
 In front of your own site:
 
 ```bash
-npx github:nachogarciaegea/tarmaze http://127.0.0.1:3000
+npx "github:nachogarciaegea/tarmaze#v0.4.0" http://127.0.0.1:3000
 ```
 
 Your site is now also on `http://localhost:8080`. Open `/.env` there to see what an attacker sees.
@@ -44,7 +44,7 @@ visitor -> nginx / Caddy -> your site          visitor -> nginx / Caddy -> Tarma
 | Catches whoever asks for a trap path | Yes | Yes |
 | Scores the rest of the traffic, diverts attacks on real pages | No | Yes |
 
-On a Linux server, with Node installed:
+On a Linux server, with Node installed, from the folder you cloned:
 
 ```bash
 sudo bash deploy/install.sh --traps
@@ -52,7 +52,9 @@ sudo bash deploy/install.sh --traps
 
 It starts a service on `127.0.0.1:8080`, writes the configuration for nginx and Caddy, and prints the one line to add. For the full proxy, give it your site instead: `sudo bash deploy/install.sh http://127.0.0.1:3000`.
 
-There are also a [Docker](docs/MANUAL.md#install-with-docker) setup, a [Cloudflare Worker](docs/MANUAL.md#cloudflare) and a [Node middleware](docs/MANUAL.md#node-app).
+With Docker there is nothing to download by hand: `ghcr.io/nachogarciaegea/tarmaze:0.4.0`, for Intel/AMD and ARM. [See the full command](docs/MANUAL.md#install-with-docker).
+
+There are also a [Cloudflare Worker](docs/MANUAL.md#cloudflare) and a [Node middleware](docs/MANUAL.md#node-app).
 
 With the full proxy, your site must not be reachable from the internet by another way, or attackers walk around Tarmaze.
 

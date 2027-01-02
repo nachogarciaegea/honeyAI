@@ -51,7 +51,7 @@ Start with the first. Move to the full proxy if you want to detect more and acce
 ## Try it in five minutes
 
 ```bash
-git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
+git clone -b v0.4.0 https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 npm run demo
 ```
 
@@ -81,7 +81,7 @@ It needs systemd, and Node installed system-wide (not under `/root` or `/home`).
 ### Traps only
 
 ```bash
-git clone https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
+git clone -b v0.4.0 https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
 sudo bash deploy/install.sh --traps
 ```
 
@@ -183,34 +183,39 @@ Passing `--traps` or a site address to the installer rewrites the whole `/etc/ta
 
 ## Install with Docker
 
-Create `deploy/.env`:
-
-```
-TRAPS_ONLY=1
-ADMIN_TOKEN=a-long-password
-TRUST_PROXY=1
-```
+The image is already published, for Intel/AMD and ARM. You do not need to download the code.
 
 ```bash
-docker compose -f deploy/agent.compose.yml up -d --build
+docker run -d --name tarmaze --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:7340:7340 \
+  -v tarmaze-data:/app/data \
+  -e TRAPS_ONLY=1 -e TRUST_PROXY=1 \
+  -e ADMIN_HOST=0.0.0.0 -e ADMIN_TOKEN='a-long-password' \
+  ghcr.io/nachogarciaegea/tarmaze:0.4.0
 ```
 
 Create the configuration for your web server, and include it as in the previous section. For Caddy, change `nginx` to `caddy` in both places:
 
 ```bash
 sudo mkdir -p /etc/tarmaze
-docker compose -f deploy/agent.compose.yml exec -T tarmaze node src/index.js config nginx | sudo tee /etc/tarmaze/nginx.conf
+docker exec tarmaze node src/index.js config nginx | sudo tee /etc/tarmaze/nginx.conf
 ```
 
 Tarmaze is on `127.0.0.1:8080` and the panel on `127.0.0.1:7340`. The panel asks for a user and a password: any user will do, and the password is `ADMIN_TOKEN`.
 
-**Full proxy:** in `deploy/.env`, replace `TRAPS_ONLY=1` with `UPSTREAM=http://host.docker.internal:3000`. On Linux, your site must accept connections from the Docker network. If it only listens on `127.0.0.1`, the container cannot reach it and you get a 502.
+**Full proxy:** replace `TRAPS_ONLY=1` with `UPSTREAM=http://host.docker.internal:3000` and add `--add-host host.docker.internal:host-gateway`. On Linux, your site must accept connections from the Docker network. If it only listens on `127.0.0.1`, the container cannot reach it and you get a 502.
 
-To use more settings, mount your file at `/app/config.json`.
+To use more settings, mount your file at `/app/config.json`. To build the image yourself, use [`deploy/agent.compose.yml`](../deploy/agent.compose.yml) from a copy of the code.
 
 ## One panel for many sites
 
-You need a server with Docker and a domain pointing to it, with ports 80 and 443 free. Create `deploy/.env`:
+You need a server with Docker and a domain pointing to it, with ports 80 and 443 free.
+
+```bash
+git clone -b v0.4.0 https://github.com/nachogarciaegea/tarmaze.git && cd tarmaze
+```
+
+Create `deploy/.env`:
 
 ```
 DOMAIN=panel.example.com
@@ -221,6 +226,8 @@ docker compose -f deploy/cloud.compose.yml up -d --build
 ```
 
 The HTTPS certificate is obtained by itself.
+
+If you already have your own HTTPS, you can use the image `ghcr.io/nachogarciaegea/tarmaze-cloud:0.4.0`: it listens on port 7400, keeps its data in `/app/data` and needs `PUBLIC_URL` and `TRUST_PROXY=1`.
 
 1. **Create your account right after starting.** The first account closes sign-up. Until then, anybody who gets there first can take it.
 2. Press **Añadir web** (add site) and give a name and a domain.
@@ -469,13 +476,13 @@ With `ADMIN_TOKEN`, add `-u admin:YOUR_TOKEN`.
 
 ## Maintenance
 
-**Update**
+**Update.** Versions are listed on [GitHub](https://github.com/nachogarciaegea/tarmaze/releases). Read the notes before replacing `vX.Y.Z` with the new one.
 
 | Installation | How |
 |---|---|
-| systemd | `git pull && sudo bash deploy/install.sh` |
-| Docker | `git pull`, then the same `docker compose ... up -d --build` |
-| Panel | The same. Update it before the agents: they are downloaded from it |
+| systemd | `git fetch --tags && git checkout vX.Y.Z && sudo bash deploy/install.sh` |
+| Docker | `docker rm -f tarmaze`, then the same `docker run` with the new version number; the data stays in the volume |
+| Panel | `git fetch --tags && git checkout vX.Y.Z`, then the same `docker compose ... up -d --build`. Update it before the agents: they are downloaded from it |
 | Agent installed from the panel | Remove the container and repeat the `docker run`; the data stays in the volume |
 | Cloudflare and middleware | Repeat `npm install https://panel.example.com/agent.tgz` and deploy |
 
@@ -538,12 +545,12 @@ To report a security problem, read [SECURITY.md](../SECURITY.md).
 | Installation | Command |
 |---|---|
 | systemd | `sudo bash deploy/install.sh --uninstall` |
-| Docker | `docker compose -f deploy/agent.compose.yml down` |
+| Docker | `docker rm -f tarmaze` |
 | Panel | `docker compose -f deploy/cloud.compose.yml down` |
 | Cloudflare | `npx wrangler delete` |
 | Middleware | Remove `app.use(maze)`, `maze.snippet()` and `maze.robots()` |
 
-Data is kept. With systemd it stays in `/var/lib/tarmaze`, `/opt/tarmaze`, `/etc/tarmaze` and `/etc/tarmaze.env`. With Docker, `down -v` also deletes the data and cannot be undone.
+Data is kept. With systemd it stays in `/var/lib/tarmaze`, `/opt/tarmaze`, `/etc/tarmaze` and `/etc/tarmaze.env`. With Docker it stays in the `tarmaze-data` volume; for the panel, `down -v` also deletes the data and cannot be undone.
 
 ## For developers
 

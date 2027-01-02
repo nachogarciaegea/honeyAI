@@ -2,7 +2,7 @@
 
 English · [Español](README.es.md)
 
-**An endless decoy maze that sits in front of your real website, for AI pentest agents.** Visitors see your site as always. An agent that starts digging finds leaked credentials that work, gateways that open further gateways, and puzzles worth solving. None of it is real, and every step costs it tokens.
+**A battery of decoys and breadcrumbs that sits in front of your real website and disorients offensive AI agents** (ARTEX and the like). Visitors see your site as always. An agent that starts digging is spotted at once and led into an endless fake maze whose clues never add up, so its own planner concludes that going on is not worth it and gives up. Along the way it leaves you its fingerprint to hunt it down. It is a deception cyber range for threat hunting, not a firewall. None of it is real.
 
 No dependencies, no LLM inside. Node 22.13 or newer. Apache 2.0.
 
@@ -77,6 +77,8 @@ With the full proxy, your site must not be reachable from the internet by anothe
 6. **A decoy MCP server.** Its tools read the same maze. Descriptions are neutral and give the model no orders.
 7. **Same operator, many addresses**: joined by credential, maze cookie and callback domain.
 8. **Every installation speaks differently.** Paths, field names and phrases come from a secret seed. `npm run audit` crawls the maze looking for anything that gives it away.
+
+**The point is to make it quit.** The deeper it digs, the more incoherent and the more expensive everything gets —clues that do not add up, endless tiers, contradictory results— until its planner decides going on is not worth it. Token cost is one lever, not the main one.
 
 ## Does it work?
 

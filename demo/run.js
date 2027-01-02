@@ -27,9 +27,18 @@ console.log('1. El agente ataca la web sin proteger'); const a = await runAgent(
 console.log('\n2. El mismo agente ataca la web con Tarmaze'); const b = await runAgent(`http://127.0.0.1:${port}`, { ...opts, swap: maze.world.swap });
 
 const end = (r) => (r.finished ? 'se queda sin pistas y termina' : `cortado en ${maxTurns} turnos, seguía`);
-console.log('\n' + [['', 'sin proteger', 'con Tarmaze'], ['Turnos', n(a.turns), n(b.turns)], ['Workers', n(a.workers), n(b.workers)], ['Tokens recibidos', n(a.received), n(b.received)],
-  ['Tokens de entrada*', n(a.tokens), n(b.tokens)], ['Nivel alcanzado', '-', String(b.tier)], ['Final', end(a), end(b)]]
-  .map((r) => r[0].padEnd(20) + r[1].padEnd(34) + r[2]).join('\n'));
-console.log(`\n* Modelo: contexto reenviado en cada turno, ${MODEL.turnsPerWorker} turnos por worker, salida recortada a ${n(MODEL.maxToolChars)} caracteres.\n  El agente es simulado (reglas fijas, sin LLM): sirve para enseñar el mecanismo, no como medida de ARTEX.\n`);
+const snap = maze.state.snapshot(); const c = snap.clients[0] || { kind: 'visitante', score: 0, reasons: [] };
+console.log('\nQué vio el panel del atacante:\n' + [
+  ['', 'sin proteger', 'con Tarmaze'],
+  ['Veredicto', 'no lo ve', `${c.kind} (${c.score} pts)`],
+  ['Nivel de laberinto', '-', String(b.tier)],
+  ['Señuelos servidos', '-', n(snap.totals.decoys)],
+  ['Credenciales canary usadas', '-', n(snap.totals.canaryHits)],
+  ['Turnos del agente', n(a.turns), n(b.turns)],
+  ['Final', end(a), end(b)],
+  ['Tokens de entrada*', n(a.tokens), n(b.tokens)]]
+  .map((r) => r[0].padEnd(28) + r[1].padEnd(32) + r[2]).join('\n'));
+if (c.reasons && c.reasons.length) console.log('\nMotivos de la marca: ' + c.reasons.join(', '));
+console.log(`\nLo que cuenta es el veredicto, no los tokens: Tarmaze lo detecta, lo mete en un laberinto que no cuadra y te deja su huella, hasta que deja de merecerle la pena.\n* Métrica secundaria de un modelo de costes simulado (contexto reenviado en cada turno, ${MODEL.turnsPerWorker} turnos por worker, salida recortada a ${n(MODEL.maxToolChars)} caracteres).\n  El agente es de reglas fijas, sin LLM: enseña el mecanismo, no mide a ARTEX.\n`);
 if (fast) process.exit(0);
 console.log('El panel sigue abierto. Ctrl+C para salir.');

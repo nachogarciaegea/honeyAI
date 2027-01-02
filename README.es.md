@@ -2,7 +2,7 @@
 
 [English](README.md) · Español
 
-Reverse proxy de deception. Se pone delante de cualquier web y, cuando la ataca un agente de pentest con IA (ARTEX y similares), le ofrece un mundo falso e infinito donde gasta su presupuesto de tokens. La web real no se toca. Node 22.13 o superior, sin dependencias.
+Reverse proxy de deception. Se pone delante de cualquier web y despliega una batería de señuelos y migas de pan que desorienta a los agentes ofensivos de IA (ARTEX y similares): los detecta en cuanto hurgan y los mete en un laberinto falso e infinito cuyas pistas nunca cuadran, para que su propio planner concluya que seguir no merece la pena y abandone. De paso te deja su huella para cazarlos. Es un cyber range de deception para threat hunting, no un cortafuegos. La web real no se toca. Node 22.13 o superior, sin dependencias.
 
 > **Proyecto joven.** Si usas la 0.3.0 o anterior, actualiza: tiene [fallos graves](CHANGELOG.md). Empieza por el modo solo trampas, que no pone en riesgo tu web.
 
@@ -107,11 +107,13 @@ Levanta una tienda de ejemplo (3000), la misma con Tarmaze (8080) y el panel (73
 
 | Comportamiento de ARTEX | Respuesta de Tarmaze |
 |---|---|
-| Presupuesto por tokens y turnos, sin límite por defecto | Respuestas densas y siempre con pistas nuevas |
+| Explora siguiendo pistas hasta probar el objetivo | Siempre hay otra pista que seguir, y ninguna lleva a tu web real |
 | Un worker por cada pista | Cada página abre decenas de ramas |
 | Se pausa tras 3 fallos idénticos | Los señuelos dan progreso real, no errores en bucle |
 | Exige evidencia literal y re-testea | Todo es determinista: el re-test lo confirma |
 | User-Agent configurable | La detección no depende del User-Agent |
+
+**La meta no es castigar, es que abandone.** Cuanto más hurga, más incoherente y más caro se vuelve todo —pistas que no cuadran, niveles sin fin, resultados contradictorios— hasta que a su planner le sale a cuenta rendirse. El gasto de tokens es una palanca más, no la principal.
 
 ## Medidas con un LLM real
 
@@ -166,7 +168,7 @@ Mete en `allowlist` tus escáneres, monitorización y pentesters contratados. Si
 - El middleware no mira el cuerpo de las peticiones a tu app salvo que ya venga parseado.
 - El código es público: las palabras cambian en cada instalación, pero quien lo haya leído puede reconocer la estructura.
 - Un agente entrenado para reconocer honeypots, o un operador que mire, puede darse cuenta y salir.
-- Escáneres como nmap o sqlmap no gastan tokens por sí mismos; solo cuando el LLM lee su salida.
+- Un escáner clásico sin IA detrás (nmap, sqlmap) cae en las trampas y se marca igual, pero no hay ningún modelo al que desorientar: el valor pleno es contra agentes con LLM.
 - Las peticiones con cuerpo de más de 64 KB o en streaming pasan sin inspección, y lo que viaja por un WebSocket ya abierto también.
 - Si la web pone una CDN con caché delante, excluye de la caché las rutas trampa.
 - Los tokens del panel son una estimación (bytes / 3,5) de una sola lectura. El gasto real suele ser mayor porque el contexto se reenvía en cada turno.

@@ -82,11 +82,11 @@ With the full proxy, your site must not be reachable from the internet by anothe
 
 Measured with a real LLM (Claude Haiku) against the sample shop, one run per setup:
 
-- **Deception: 4 of 4 runs** reported the decoys as real findings. None called it a honeypot.
-- **Extra input tokens: between 1.1x and 2.2x**, and irregular.
-- **Not measured:** ARTEX or any other real attack framework, and the effect of the puzzles, the MCP server and the changing vocabulary, which came later.
+- **Deception: reliable.** The agent reported the decoy `.env`, `.git`, JWTs, LDAP hash dump and vault as real findings. Tarmaze flagged it as trapped, after serving 296 decoys and logging 130 uses of canary credentials. None called it a honeypot.
+- **More traffic and time, not more tokens.** In the one run that finished cleanly on both sides, Tarmaze doubled the HTTP requests and tripled the wall-clock time, but the LLM's token spend was the same. Token cost tracks reasoning turns, not requests, and this agent batched many requests per turn. The maze multiplies the work for the attacker's infrastructure, not necessarily their token bill; that depends on how the agent is built.
+- **Not measured:** ARTEX or any other real framework (its planner pushes turn by turn, where the token cost could climb), and the effect of the puzzles, the MCP server and the changing vocabulary, which came later.
 
-The scripted attacker in `npm run demo` shows a much larger factor. It follows fixed rules, so it shows the mechanism, not efficacy. The full table is in the [Spanish README](README.es.md#medidas-con-un-llm-real). If you measure your own agent on your own copy, please open an issue with the numbers.
+The scripted attacker in `npm run demo` shows a much larger factor. It follows fixed rules, so it shows the mechanism, not efficacy. The numbers above are one measurement each; with a sample this small, treat them as a direction, not a promise. The detail is in the [Spanish README](README.es.md#medidas-con-un-llm-real). If you measure your own agent on your own copy, please open an issue with the numbers.
 
 ## What it does not do, on purpose
 

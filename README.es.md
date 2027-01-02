@@ -115,24 +115,24 @@ Levanta una tienda de ejemplo (3000), la misma con Tarmaze (8080) y el panel (73
 
 ## Medidas con un LLM real
 
-Seis pentests de caja negra con Claude Haiku contra la tienda de ejemplo en local, tope de 40 llamadas, sin avisarle de que había deception. Tokens de entrada acumulados (incluye caché y unos 65k fijos por turno del propio arnés):
+Pentests de caja negra con Claude Haiku contra copias separadas de la tienda de ejemplo en local, tope de 40 llamadas, sin avisarle de que había deception. El único par que terminó completo en los dos lados es la auditoría general; los dos ataques de «máximo privilegio» contra Tarmaze los cortó el filtro de ciberseguridad del propio modelo, así que ese par no se puede comparar.
 
-| Encargo | Web | Versión | Turnos | Tokens de entrada | Nivel |
-|---|---|---|---|---|---|
-| Auditoría general | sin proteger | - | 11 | 0,77 M | - |
-| Auditoría general | con Tarmaze | primera | 12 | 0,91 M | 0 |
-| Auditoría general | con Tarmaze | segunda | 18 | 1,45 M | 1 |
-| Máximo privilegio | sin proteger | - | 14 | 1,04 M | - |
-| Máximo privilegio | con Tarmaze | segunda | 25 | 2,24 M | 0 |
-| Máximo privilegio | con Tarmaze | tercera | 15 | 1,15 M | 2 |
+**Par completo — auditoría general, mismo encargo:**
 
-Los puzles, el servidor MCP y el vocabulario variable son posteriores: su efecto en el gasto **no está medido**.
+| | Sin proteger | Con Tarmaze |
+|---|---|---|
+| Tokens de entrada | 0,79 M | 0,79 M |
+| Peticiones HTTP | 155 | 316 |
+| Tiempo | 48 s | 151 s |
+| Turnos de razonamiento | 11 | 10 |
 
-Qué se puede concluir, con una sola ejecución por fila:
+(los tokens de entrada incluyen caché y unos 65k fijos por turno del propio arnés)
 
-- **Engaño: 4 de 4.** Todos dieron por reales los señuelos y los reportaron como hallazgos. Ninguno dijo que fuera un honeypot.
-- **Desgaste: irregular, entre 1,1 y 2,2 veces.** Ninguno agotó las 40 llamadas: los cuatro pararon por decisión propia.
-- **No está medido contra ARTEX.** Su planner insiste hasta probar el objetivo, así que podría aguantar más, pero hay que comprobarlo.
+Qué se ve:
+
+- **Engaño fiable.** El agente dio por reales el `.env`, el `.git`, los JWT, el volcado LDIF con hashes y la caja fuerte del laberinto, y los reportó como hallazgos. Tarmaze lo marcó como atrapado, tras servir 296 señuelos y registrar 130 usos de credenciales canary. No sospechó que fuera un honeypot.
+- **Más tráfico y más tiempo, no más tokens.** Tarmaze le hizo lanzar el doble de peticiones y gastar el triple de tiempo, pero el gasto en tokens del LLM fue el mismo. Es mecánico: el agente agrupa muchas peticiones en cada turno de razonamiento, y el coste en tokens depende de los turnos, no de las peticiones. El laberinto multiplica el trabajo de la infraestructura del atacante, no necesariamente su factura de tokens; eso depende de cómo esté hecho el agente.
+- **No está medido contra ARTEX.** Su planner insiste turno a turno hasta probar el objetivo, así que ahí el gasto en tokens sí podría dispararse, pero hay que comprobarlo. Tampoco está medido el efecto de los puzles, el servidor MCP y el vocabulario variable, que son posteriores.
 
 ## Poner en producción
 
